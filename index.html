@@ -3,105 +3,147 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>통합 작전판</title>
+<title>참치 도깨비 툴</title>
 <!--
-  통합 작전판: 위쪽 탭으로 각 작전판을 오갑니다.
-  - 같은 폴더에 singi.html, nakwa.html, mihok.html, chawon.html, hunt.html(사냥 세팅)이 있어야 합니다.
-  - 주소 끝의 #방이름은 각 작전판으로 그대로 전달됩니다. (예: index.html#munpa)
-  - 한 번 연 탭은 계속 살아 있어서, 탭을 오가도 실시간 연결과 화면 인식이 끊기지 않습니다.
-  - 새 작전판을 만들면 아래 PAGES에 한 줄 추가하면 됩니다.
+  참치 도깨비 툴 v.001
+  - 위쪽에서 사냥툴과 PVP툴을 고르고, PVP툴은 아래 줄에서 신기·낙화·미혹·차원을 고릅니다.
+  - 같은 폴더에 hunt.html, singi.html, nakwa.html, mihok.html, chawon.html이 있어야 합니다.
+  - 주소 끝의 #방이름은 각 화면으로 그대로 전달됩니다. (예: index.html#munpa)
+  - 한 번 연 화면은 계속 살아 있어서, 오가도 실시간 연결과 화면 인식이 끊기지 않습니다.
+  - 화면 테마(자동·라이트·다크)는 이 브라우저에 저장하고, 열려 있는 모든 화면에 바로 적용합니다.
+  - 새 화면을 만들면 아래 GROUPS에 한 줄 추가하면 됩니다.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@700&family=IBM+Plex+Sans+KR:wght@500;600&display=swap" rel="stylesheet">
 <style>
 :root{
-  box-sizing:border-box;
-  padding-top:env(safe-area-inset-top,0px);
-  padding-bottom:env(safe-area-inset-bottom,0px);
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light;
-  --bg:#D5DCD9; --surface:#ECF0EE; --ink:#16252A; --muted:#536569; --line:#B6C3C0; --focus:#1C7469;
+  --bg:#D5DCD9;--surface:#ECF0EE;--surface-2:#E2E8E5;--ink:#16252A;--muted:#536569;--line:#BCC8C5;--accent:#1C7469;--accent-ink:#FFFFFF;--focus:#1C7469;
 }
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    color-scheme:dark;
-    --bg:#101B1E; --surface:#172529; --ink:#E2EBE9; --muted:#8C9FA2; --line:#2B3E44; --focus:#5CC2B4;
-  }
-}
-:root[data-theme="dark"]{
-  color-scheme:dark;
-  --bg:#101B1E; --surface:#172529; --ink:#E2EBE9; --muted:#8C9FA2; --line:#2B3E44; --focus:#5CC2B4;
-}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#101B1E;--surface:#172529;--surface-2:#1D2E33;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--accent:#5CC2B4;--accent-ink:#0E1A1D;--focus:#5CC2B4}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#101B1E;--surface:#172529;--surface-2:#1D2E33;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--accent:#5CC2B4;--accent-ink:#0E1A1D;--focus:#5CC2B4}
 *,*::before,*::after{box-sizing:inherit}
 html,body{height:100%}
 body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);
   font:15px/1.5 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
-.bar{display:flex;align-items:center;gap:8px;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);
-  overflow-x:auto;flex:none}
-.brand{font-family:Hahmlet,"Nanum Myeongjo",serif;font-weight:700;font-size:1.05rem;margin-right:8px;white-space:nowrap}
-.tab{font:inherit;font-weight:600;font-size:.92rem;white-space:nowrap;border:1px solid var(--line);background:transparent;color:var(--ink);
-  border-radius:999px;padding:7px 16px;min-height:38px;cursor:pointer}
-.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.room{margin-left:auto;color:var(--muted);font-size:.8rem;white-space:nowrap;padding-left:8px}
+header{flex:none;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:10px 14px;padding:8px 14px;overflow-x:auto}
+.brand{display:flex;align-items:baseline;gap:8px;white-space:nowrap;margin-right:6px}
+.brand b{font-family:Hahmlet,"Nanum Myeongjo",serif;font-weight:700;font-size:1.12rem;letter-spacing:-.01em}
+.brand small{color:var(--muted);font-size:.74rem;font-weight:600}
+.seg{display:inline-flex;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px;flex:none}
+.seg button{font:inherit;font-weight:600;font-size:.9rem;border:0;background:transparent;color:var(--muted);border-radius:9px;padding:6px 16px;min-height:34px;cursor:pointer;white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1px var(--line)}
+.seg.main button[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.seg.theme button{padding:6px 11px;font-size:.8rem}
+.right{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.room{color:var(--muted);font-size:.8rem;white-space:nowrap}
+.sub{display:flex;gap:6px;padding:0 14px 8px;overflow-x:auto}
+.sub[hidden]{display:none}
+.sub button{font:inherit;font-weight:600;font-size:.88rem;white-space:nowrap;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:999px;padding:5px 15px;min-height:34px;cursor:pointer}
+.sub button[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sub button span{color:var(--muted);font-weight:500;margin-left:4px;font-size:.8rem}
+.sub button[aria-selected="true"] span{color:inherit;opacity:.75}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .frames{flex:1;position:relative;min-height:0}
 .frames iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
 .frames iframe[hidden]{display:none}
+@media (max-width:640px){.brand small,.sub button span{display:none}.room{display:none}.bar{flex-wrap:wrap}.right{margin-left:auto}}
 </style>
 </head>
 <body>
-<nav class="bar" role="tablist" aria-label="작전판 선택">
-  <span class="brand">통합 작전판</span>
-  <span id="tabs" style="display:contents"></span>
-  <span class="room" id="room"></span>
-</nav>
+<header>
+  <nav class="bar" aria-label="도구 선택">
+    <span class="brand"><b>참치 도깨비 툴</b><small>v.001</small></span>
+    <span class="seg main" role="tablist" aria-label="도구" id="groups"></span>
+    <span class="right">
+      <span class="room" id="room"></span>
+      <span class="seg theme" role="group" aria-label="화면 테마" id="theme">
+        <button type="button" data-theme="auto">자동</button>
+        <button type="button" data-theme="light">라이트</button>
+        <button type="button" data-theme="dark">다크</button>
+      </span>
+    </span>
+  </nav>
+  <nav class="sub" role="tablist" aria-label="PVP 작전판" id="sub" hidden></nav>
+</header>
 <main class="frames" id="frames"></main>
 
 <script>
 (() => {
 'use strict';
-// 작전판 목록. 새 콘텐츠를 만들면 여기에 추가한다.
-const PAGES = [
-  {id:'singi', title:'신기 쟁탈전', src:'singi.html'},
-  {id:'nakwa', title:'낙화의 전장', src:'nakwa.html'},
-  {id:'mihok', title:'미혹의 정원', src:'mihok.html'},
-  {id:'chawon', title:'차원 점령전', src:'chawon.html'},
-  {id:'hunt', title:'사냥 세팅', src:'hunt.html'}
+// 도구 목록. pages가 하나면 아래 줄 없이 바로 열린다.
+const GROUPS = [
+  {id:'hunt', title:'사냥툴', pages:[{id:'hunt', title:'사냥툴', short:'사냥', src:'hunt.html'}]},
+  {id:'pvp', title:'PVP툴', pages:[
+    {id:'singi', title:'신기 쟁탈전', short:'신기', src:'singi.html'},
+    {id:'nakwa', title:'낙화의 전장', short:'낙화', src:'nakwa.html'},
+    {id:'mihok', title:'미혹의 정원', short:'미혹', src:'mihok.html'},
+    {id:'chawon', title:'차원 점령전', short:'차원', src:'chawon.html'}
+  ]}
 ];
+const PAGES = GROUPS.flatMap(g => g.pages.map(p => Object.assign({group:g.id}, p)));
 const ROOM = ((location.hash || '').slice(1).match(/^[A-Za-z0-9-]{1,40}$/) || [])[0] || 'main';
+const $ = id => document.getElementById(id);
+const store = {get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }, set(k, v){ try { localStorage.setItem(k, v); } catch(e){} }};
 const frames = {};
-let cur = '';
-try { cur = localStorage.getItem('shell-tab') || ''; } catch(e){}
+const lastInGroup = JSON.parse(store.get('shell-group-last') || '{}');
+let cur = store.get('shell-tab') || '';
 if (!PAGES.some(p => p.id === cur)) cur = PAGES[0].id;
 
-document.getElementById('room').textContent = '방: ' + ROOM;
-document.getElementById('tabs').innerHTML = PAGES.map(p =>
-  `<button type="button" class="tab" role="tab" data-page="${p.id}" aria-controls="frame-${p.id}">${p.title}</button>`).join('');
+/* ---- 테마 ---- */
+function applyThemeTo(doc, t){
+  if (!doc || !doc.documentElement) return;
+  if (t === 'light' || t === 'dark') doc.documentElement.dataset.theme = t; else delete doc.documentElement.dataset.theme;
+}
+function setTheme(t){
+  store.set('shell-theme', t);
+  applyThemeTo(document, t);
+  for (const k in frames){ try { applyThemeTo(frames[k].contentDocument, t); } catch(e){} }
+  for (const b of $('theme').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.theme === t));
+}
+const theme = () => store.get('shell-theme') || 'auto';
+$('theme').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setTheme(b.dataset.theme); });
 
+/* ---- 화면 전환 ---- */
+$('room').textContent = '방: ' + ROOM;
+$('groups').innerHTML = GROUPS.map(g => `<button type="button" role="tab" data-group="${g.id}">${g.title}</button>`).join('');
+function renderSub(groupId){
+  const g = GROUPS.find(x => x.id === groupId), sub = $('sub');
+  sub.hidden = g.pages.length < 2;
+  sub.innerHTML = g.pages.length < 2 ? '' : g.pages.map(p => `<button type="button" role="tab" data-page="${p.id}" aria-controls="frame-${p.id}">${p.short}<span>${p.title}</span></button>`).join('');
+}
 function show(id){
-  cur = id;
-  try { localStorage.setItem('shell-tab', id); } catch(e){}
-  const page = PAGES.find(p => p.id === id);
-  // 처음 여는 탭만 불러오고, 한 번 연 탭은 숨겼다 보였다만 한다.
+  const page = PAGES.find(p => p.id === id); cur = id;
+  store.set('shell-tab', id); lastInGroup[page.group] = id; store.set('shell-group-last', JSON.stringify(lastInGroup));
+  renderSub(page.group);
   if (!frames[id]){
     const f = document.createElement('iframe');
-    f.id = 'frame-' + id;
-    f.title = page.title + ' 작전판';
+    f.id = 'frame-' + id; f.title = page.title;
     f.allow = 'display-capture; clipboard-write';
+    f.addEventListener('load', () => { try { applyThemeTo(f.contentDocument, theme()); } catch(e){} });
     // 브라우저·GitHub 캐시 때문에 옛 파일이 뜨지 않도록 열 때마다 새로 받는다.
     f.src = page.src + '?v=' + Date.now() + '#' + ROOM;
-    document.getElementById('frames').appendChild(f);
-    frames[id] = f;
+    $('frames').appendChild(f); frames[id] = f;
   }
   for (const k in frames) frames[k].hidden = k !== id;
-  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.page === id));
-  document.title = page.title + ' 작전판';
+  for (const b of $('groups').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.group === page.group));
+  for (const b of $('sub').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.page === id));
+  document.title = page.title + ' - 참치 도깨비 툴';
 }
-document.getElementById('tabs').addEventListener('click', e => {
-  const b = e.target.closest('.tab');
-  if (b) show(b.dataset.page);
+$('groups').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const g = GROUPS.find(x => x.id === b.dataset.group);
+  show(lastInGroup[g.id] && g.pages.some(p => p.id === lastInGroup[g.id]) ? lastInGroup[g.id] : g.pages[0].id);
 });
+$('sub').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.page); });
 window.addEventListener('hashchange', () => location.reload());
+setTheme(theme());
 show(cur);
 })();
 </script>

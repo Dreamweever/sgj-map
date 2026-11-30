@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>사냥 세팅</title>
+<title>사냥툴</title>
 <!--
-  사냥 세팅 v0.10 (도깨비의 세계)
+  사냥툴 v0.18 (참치 도깨비 툴)
   - 도술 DB는 Firebase /gamedb (구글 시트 → FirebaseSync.gs)에서 받고, 못 받으면 이 파일에 내장된 스냅샷을 씁니다.
   - 덱 A·B에 쓰는 도술을 스킬 배열 순서대로 넣으면, 그 순서를 오토 우선순위로 보고 300초 타임라인을 돌립니다.
-  - 내 설정(덱, 캐릭터 값)은 이 브라우저에만 저장됩니다.
+  - 내 설정(덱, 캐릭터 값)은 로그인하지 않으면 이 브라우저에만, 지휘관으로 로그인하면 hunt/users/<UID>에 저장됩니다.
 
   계산 규칙 (값은 DB 공통규칙 탭)
   - 쿨: 기본 쿨 × (1 − 1.5% × 돌파). 궁극기·돌파 유형 '없음'은 그대로.
@@ -24,162 +24,234 @@
 :root{
   box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
   color-scheme:light;
-  --bg:#D5DCD9;--surface:#ECF0EE;--surface-2:#E0E7E4;--ink:#16252A;--muted:#536569;--line:#B6C3C0;--btn:#DDE4E1;--btn-ink:#16252A;--focus:#1C7469;
-  --danger:#C2332A;--good:#2E8B57;--gold:#E9C75E;--deck-a:#3D8BE0;--deck-b:#E8793A;
+  --bg:#D5DCD9;--surface:#ECF0EE;--surface-2:#E2E8E5;--field:#F6F8F7;--ink:#16252A;--muted:#536569;--faint:#8A9A9C;--line:#BCC8C5;
+  --accent:#1C7469;--accent-ink:#FFFFFF;--focus:#1C7469;--danger:#B8322A;--good:#2B7F52;--gold:#B58A1C;--deck-a:#2F78C8;--deck-b:#D4692E;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
-  --bg:#101B1E;--surface:#172529;--surface-2:#1E2F34;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--btn:#213338;--btn-ink:#E2EBE9;--focus:#5CC2B4;--danger:#E0473C;--good:#4CC07E;--gold:#F0D06A}}
+  --bg:#101B1E;--surface:#172529;--surface-2:#1D2E33;--field:#132024;--ink:#E2EBE9;--muted:#8C9FA2;--faint:#5E7176;--line:#2B3E44;
+  --accent:#5CC2B4;--accent-ink:#0E1A1D;--focus:#5CC2B4;--danger:#E0675E;--good:#58C48A;--gold:#E8C766;--deck-a:#5A9EE8;--deck-b:#EE8E55}}
 :root[data-theme="dark"]{color-scheme:dark;
-  --bg:#101B1E;--surface:#172529;--surface-2:#1E2F34;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--btn:#213338;--btn-ink:#E2EBE9;--focus:#5CC2B4;--danger:#E0473C;--good:#4CC07E;--gold:#F0D06A}
+  --bg:#101B1E;--surface:#172529;--surface-2:#1D2E33;--field:#132024;--ink:#E2EBE9;--muted:#8C9FA2;--faint:#5E7176;--line:#2B3E44;
+  --accent:#5CC2B4;--accent-ink:#0E1A1D;--focus:#5CC2B4;--danger:#E0675E;--good:#58C48A;--gold:#E8C766;--deck-a:#5A9EE8;--deck-b:#EE8E55}
 *,*::before,*::after{box-sizing:inherit}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
-.wrap{max-width:1280px;margin:0 auto;padding:12px 14px 40px}
-.top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:4px 0 12px}
-h1{font-family:Hahmlet,serif;font-weight:700;font-size:1.4rem;margin:0}
-.embedded h1{display:none}
-.meta{color:var(--muted);font-size:.82rem}
-.top .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-bottom:10px}
-.vcard{background:var(--surface);border-radius:14px;padding:12px 16px 14px;border-left:8px solid var(--deck)}
+.wrap{max-width:1320px;margin:0 auto;padding:14px 16px 48px}
+.top{display:flex;align-items:flex-end;gap:8px 16px;flex-wrap:wrap;padding:4px 2px 14px}
+.ttl{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{font-family:Hahmlet,serif;font-weight:700;font-size:1.55rem;margin:0;letter-spacing:-.01em}
+.meta{color:var(--muted);font-size:.8rem}
+.top .acts{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+h2{font-family:Hahmlet,serif;font-size:1.05rem;font-weight:700;margin:0 0 10px}
+h3{font-family:Hahmlet,serif;font-size:.98rem;margin:16px 0 6px;display:flex;align-items:center;gap:8px}
+h3::before{content:"";width:10px;height:10px;border-radius:3px;background:var(--deck)}
+h4{font-size:.82rem;font-weight:600;margin:14px 0 6px;color:var(--muted)}
+.hint{font-size:.8rem;color:var(--muted);margin:8px 0 0;max-width:72ch}
+.warn{color:var(--danger)}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+
+/* 결과 카드: 페이지에서 가장 먼저 보이는 숫자 */
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-bottom:12px}
+.vcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 18px 14px 22px;position:relative;overflow:hidden}
+.vcard::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--deck)}
 .vcard[data-deck="A"],.deckcol[data-deck="A"]{--deck:var(--deck-a)}
 .vcard[data-deck="B"],.deckcol[data-deck="B"]{--deck:var(--deck-b)}
 .vhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
-.vname{font-family:Hahmlet,serif;font-weight:700}
-.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
-.vgrid div{font-size:.78rem;color:var(--muted)}
-.vgrid b{display:block;font-size:1.35rem;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vname{font-family:Hahmlet,serif;font-weight:700;font-size:1.02rem}
+.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.vgrid div{font-size:.76rem;color:var(--muted)}
+.vgrid b{display:block;font-family:Hahmlet,serif;font-size:1.6rem;line-height:1.2;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin-top:2px}
 .vgrid b.good{color:var(--good)} .vgrid b.bad{color:var(--danger)}
-.vline{font-family:Hahmlet,serif;font-weight:700;margin-top:8px}
-.vwarn{color:var(--danger);font-size:.84rem;font-weight:600;margin:4px 0 0}
-section.card{background:var(--surface);border-radius:14px;padding:12px 14px 14px;margin-bottom:10px}
-h2{font-family:Hahmlet,serif;font-size:1rem;font-weight:700;margin:0 0 8px}
-h3{font-family:Hahmlet,serif;font-size:.95rem;margin:14px 0 4px;display:flex;align-items:center;gap:8px}
-h3::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--deck)}
-h4{font-size:.84rem;font-weight:600;margin:12px 0 4px;color:var(--muted)}
-.hint{font-size:.8rem;color:var(--muted);margin:6px 0 0}
-details.more{margin:6px 0 2px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;font-size:.86rem;font-weight:600}
+.vline{font-weight:600;margin-top:10px}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px 18px 18px;margin-bottom:12px}
+.layout{display:grid;grid-template-columns:minmax(300px,380px) minmax(0,1fr);gap:12px;align-items:start}
+.layout>aside>.card:last-child{margin-bottom:0}
+@media (max-width:980px){.layout{grid-template-columns:1fr}}
+
+input,select{font:inherit;font-size:.92rem;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:7px 9px;min-width:0;min-height:38px;font-variant-numeric:tabular-nums}
+input:hover,select:hover{border-color:var(--muted)}
+.flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 12px}
+.flds.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.fld{display:flex;flex-direction:column;gap:4px;font-size:.78rem;color:var(--muted);min-width:0}
+.fld.wide{grid-column:1/-1}
+.btn{font:inherit;font-size:.86rem;font-weight:600;border:1px solid var(--line);background:var(--surface-2);color:var(--ink);border-radius:10px;padding:6px 14px;min-height:38px;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.small{min-height:32px;padding:3px 10px;font-size:.8rem}
+.btn:disabled{opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 2px}
+.chip{font-size:.74rem;background:var(--surface-2);border-radius:999px;padding:2px 9px;color:var(--ink);white-space:nowrap}
+.chip.dim{color:var(--muted)}
+
+/* 내 캐릭터: 인게임 스탯 창처럼 이름은 왼쪽, 값은 오른쪽 */
+details.statbox>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;min-height:40px}
+details.statbox>summary::-webkit-details-marker{display:none}
+details.statbox>summary .sh{font-family:Hahmlet,serif;font-weight:700;font-size:1.05rem}
+details.statbox>summary .tw{margin-left:auto;font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+details.statbox>summary .tw::after{content:"";width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-4px;transition:transform .15s}
+details.statbox[open]>summary .tw::after{transform:rotate(-135deg);margin-top:4px}
+.statsum{display:flex;flex-wrap:wrap;gap:4px 18px}
+.statsum span{font-size:.78rem;color:var(--muted);white-space:nowrap}
+.statsum b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums;margin-left:4px}
+.statcols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 22px;margin-top:10px}
+@media (max-width:900px){.statcols{grid-template-columns:1fr}}
+.sgroup h4{margin:12px 0 4px;color:var(--ink);font-family:Hahmlet,serif;font-size:.92rem}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) 7.2em 1.2em;align-items:center;gap:6px;padding:1px 0;border-bottom:1px solid var(--line);font-size:.84rem}
+.srow:last-child{border-bottom:0}
+.srow>span:first-child{min-width:0}
+.srow input{min-height:30px;padding:3px 7px;text-align:right;background:transparent;border-color:transparent}
+.srow input:hover{border-color:var(--line)}
+.srow input:focus{background:var(--field);border-color:var(--accent)}
+.srow input[readonly]{color:var(--muted);cursor:default}
+.srow .u{color:var(--faint);font-size:.76rem}
+.srow.off>span:first-child{color:var(--faint)}
+.srow.off>span:first-child::after{content:"기록만";font-size:.66rem;color:var(--faint);border:1px solid var(--line);border-radius:5px;padding:0 4px;margin-left:6px;vertical-align:1px}
+.srow.sub{background:transparent}
+.srow.sub>span:first-child{color:var(--muted)}
+
+/* 덱 */
+.decks{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:12px;margin-bottom:12px}
+.deckcol{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;border-top:5px solid var(--deck)}
+.dhead{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.dhead input[type=text]{width:9em;font-weight:600}
+.slot{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.8em auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.slot .no{font-weight:700;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.slot select,.slot input{width:100%}
+.mv{display:flex;gap:2px}
+.mv .btn{min-height:30px;min-width:28px;padding:0 5px}
+.slothead{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.8em 60px;gap:6px;font-size:.72rem;color:var(--muted);padding-bottom:2px}
+
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:12px}
+.scroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+.t th{font-weight:600;color:var(--muted);text-align:right;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap;font-size:.76rem}
+.t td{text-align:right;padding:5px 6px;border-top:1px solid var(--line);white-space:nowrap}
+.t th:first-child,.t td:first-child{text-align:left;white-space:normal}
+.t tr.sub td{color:var(--muted)}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:.86rem;margin:0;font-variant-numeric:tabular-nums}
+.dl dt{color:var(--muted)} .dl dd{margin:0;text-align:right}
+
+details.more{margin:10px 0 2px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+details.more>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;min-height:40px;font-size:.84rem;font-weight:600}
 details.more>summary::-webkit-details-marker{display:none}
 details.more>summary::before{content:'▸';color:var(--muted);width:1em}
 details.more[open]>summary::before{content:'▾'}
 details.more[open]{padding-bottom:10px}
 .chkrow{display:flex;flex-wrap:wrap;gap:6px}
-.chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:38px;background:var(--bg);cursor:pointer;font-size:.9rem}
-.chk input{width:18px;height:18px;margin:0;accent-color:var(--focus)}
-.chk.on{border-color:var(--focus);font-weight:600}
+.chk{display:inline-flex;align-items:center;gap:7px;white-space:nowrap;border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:38px;background:var(--field);cursor:pointer;font-size:.9rem;color:var(--ink)}
+.chk input{width:18px;height:18px;min-height:0;margin:0;accent-color:var(--accent)}
+.chk.on{border-color:var(--accent);font-weight:600}
 .chk.dis{opacity:.45;cursor:default}
 .na{font-size:.68rem;color:var(--muted);border:1px solid var(--line);border-radius:6px;padding:0 4px;margin-left:2px}
-.warn{color:var(--danger)}
-.flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px}
-.fld{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--muted);min-width:0}
-input,select{font:inherit;font-size:.9rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;font-variant-numeric:tabular-nums}
-.btn{font:inherit;font-size:.86rem;border:1px solid var(--line);background:var(--btn);color:var(--btn-ink);border-radius:10px;padding:6px 12px;min-height:38px;cursor:pointer}
-.btn.small{min-height:30px;padding:2px 8px;font-size:.8rem}
-.btn:disabled{opacity:.4;cursor:default}
-:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-.decks{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:10px}
-.deckcol{background:var(--surface);border-radius:14px;padding:12px 14px;border-top:6px solid var(--deck)}
-.dhead{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
-.dhead input[type=text]{width:9em;font-weight:600}
-.slot{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.6em auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
-.slot:first-of-type{border-top:0}
-.slot .no{font-weight:700;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
-.slot.ult .no{color:var(--gold)}
-.slot select,.slot input{width:100%}
-.mv{display:flex;gap:2px}
-.mv .btn{min-height:30px;min-width:28px;padding:0 5px}
-.slothead{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.6em 60px;gap:6px;font-size:.72rem;color:var(--muted)}
-.scroll{overflow-x:auto}
-table.t{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
-.t th{font-weight:600;color:var(--muted);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
-.t td{text-align:right;padding:4px 6px;border-top:1px solid var(--line);white-space:nowrap}
-.t th:first-child,.t td:first-child{text-align:left;white-space:normal}
-.t tr.sub td{color:var(--muted)}
-.dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.86rem;margin:0;font-variant-numeric:tabular-nums}
-.dl dt{color:var(--muted)} .dl dd{margin:0;text-align:right}
-.chips{display:flex;flex-wrap:wrap;gap:4px}
-.chip{font-size:.76rem;background:var(--surface-2);border-radius:999px;padding:2px 8px}
-.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:10px}
+#capview{width:100%;max-width:960px;display:none;border-radius:12px;touch-action:none;cursor:crosshair;margin-top:8px}
+[hidden]{display:none!important}
 #toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
 #toast.on{opacity:1}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+@media (prefers-reduced-motion:reduce){#toast,details.statbox>summary .tw::after{transition:none}}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="top">
-    <h1>사냥 세팅</h1>
-    <span class="meta" id="dbinfo">DB 불러오는 중</span>
+  <header class="top">
+    <div class="ttl"><h1>사냥툴</h1><span class="meta" id="dbinfo">DB 불러오는 중</span></div>
     <div class="acts">
+      <span class="meta" id="authinfo" role="status">계정 확인 중</span>
+      <button type="button" class="btn small primary" id="authbtn" data-act="login" hidden>지휘관 로그인</button>
       <button type="button" class="btn small" data-act="reloadDb">DB 다시 받기</button>
     </div>
-  </div>
+  </header>
 
   <div class="verdict" id="verdict"></div>
 
-  <section class="card">
-    <h2>내 캐릭터와 사냥터</h2>
-    <p class="hint">인게임 스탯 창과 같은 이름과 순서입니다. 피해 증가·피해 감소·보스 피해 증가는 격노처럼 전투 중에만 붙는 버프를 뺀 값으로 넣으세요. 격노는 덱의 신식에서 따로 더합니다.</p>
-    <h4>공격</h4>
-    <div class="flds">
-      <label class="fld">공격력<input type="number" step="any" data-k="me.atk"></label>
-      <label class="fld">공격 정확도 <span class="na">미반영</span><input type="number" step="any" data-k="me.accStat"></label>
-      <label class="fld">치명타 적중<input type="number" step="any" data-k="me.critHit"></label>
-      <label class="fld">치명타 피해 증가 (%)<input type="number" step="any" data-k="me.critDmg"></label>
-      <label class="fld">피해 증가 (%)<input type="number" step="any" data-k="me.dmgUp"></label>
-      <label class="fld">보스 피해 증가 (%)<input type="number" step="any" data-k="me.bossDmg"></label>
-      <label class="fld">관통률 (%) <span class="na">미반영</span><input type="number" step="any" data-k="me.pen"></label>
-      <label class="fld">일반 요귀 피해 증가 (%)<input type="number" step="any" data-k="me.normalDmg"></label>
-    </div>
-    <h4>방어</h4>
-    <div class="flds">
-      <label class="fld">방어력 <span class="na">미반영</span><input type="number" step="any" data-k="me.def"></label>
-      <label class="fld">기본 공격 회피<input type="number" step="any" data-k="me.evaStat"></label>
-      <label class="fld">도술 막기 <span class="na">미반영</span><input type="number" step="any" data-k="me.block"></label>
-      <label class="fld">치명타 저항 <span class="na">미반영</span><input type="number" step="any" data-k="me.critRes"></label>
-      <label class="fld">피해 감소 (%)<input type="number" step="any" data-k="me.dr"></label>
-      <label class="fld">일반 요귀 피해 감소 (%)<input type="number" step="any" data-k="me.normalDr"></label>
-      <label class="fld">보스 피해 감소 (%)<input type="number" step="any" data-k="me.bossDr"></label>
-    </div>
-    <h4>체력</h4>
-    <div class="flds">
-      <label class="fld">체력<input type="number" step="any" data-k="me.hp"></label>
-      <label class="fld">체력 자연 회복<input type="number" step="any" data-k="me.regenTick"></label>
-      <label class="fld">회복 효과 증가 (%)<input type="number" step="any" data-k="me.healEff"></label>
-    </div>
-    <h4>사냥 조건</h4>
-    <div class="flds">
-      <label class="fld">사냥터 몬스터<select data-k="me.monster" id="monsel"></select></label>
-      <label class="fld">몰이 마릿수<input type="number" step="1" data-k="me.pull"></label>
-      <label class="fld">근접 유효 마릿수<input type="number" step="any" data-k="me.nAtt"></label>
-      <label class="fld">그 값을 잰 덱<select data-k="me.refDeck"><option value="A">덱 A</option><option value="B">덱 B</option></select></label>
-    </div>
-    <p class="hint">회피율과 치명타율은 기본 공격 회피·치명타 적중과 사냥터 몬스터의 명중·치명타 저항으로 자동 계산합니다(공통규칙 공식). "미반영" 표시 스탯은 아직 공식을 몰라 계산에 쓰지 않고 기록만 합니다. 몬스터 탭의 1회 피격은 지금 방어력과 피해 감소로 맞은 실측값이라, 방어력이 크게 바뀌면 다시 재야 합니다.</p>
-    <p class="hint">근접 유효 마릿수는 평소 내 주위에 붙어 때리는 몹 수입니다(몰이 마릿수를 넘지 않음). 기본값 3.45는 사냥 영상(연타 신식 덱)의 평균 받는 피해 약 4,100/초를 피격 1,962, 공격 주기 1.42초, 회피율 14.05%로 나눠 거꾸로 구한 값입니다. 다른 덱은 화력 비율만큼 이 값이 줄거나 늡니다.</p>
-  </section>
+  <details class="card statbox" id="statbox">
+    <summary><span class="sh">내 캐릭터</span><span class="statsum" id="statsum"></span><span class="tw">스탯 전체</span></summary>
+    <p class="hint">인게임 스탯 창과 같은 이름과 순서입니다. 피해 증가·피해 감소·보스 피해 증가는 격노처럼 전투 중에만 붙는 버프를 뺀 값으로 넣으세요(격노는 덱의 신식에서 따로 더합니다). 속성 피해 증가는 무기 칸의 선택으로 정해지고, 계열 피해 증가는 여기서 바꾸면 무기의 옵션 추가 부여 값이 맞춰집니다. "기록만" 항목은 아직 계산에 쓰지 않습니다.</p>
+    <div class="statcols" id="statlist"></div>
+  </details>
 
-  <section class="card">
-    <h2>무기</h2>
-    <div class="flds">
-      <label class="fld">무기 계열<select data-k="me.weaponStyle" id="wstyle"></select></label>
-      <label class="fld">등급<span class="chk" style="min-height:36px"><input type="checkbox" data-k="me.weaponLegend" id="wlegend"><span id="wlegend-t">전설 무기</span></span></label>
-    </div>
-    <details class="more" id="wextra">
-      <summary>옵션 추가 부여: 계열 피해 증가 <span class="meta" id="wextra-sum"></span></summary>
-      <div class="flds" id="wextra-f"></div>
-      <p class="hint">무기 옵션 추가 부여로 붙은 계열 피해 증가(%)를 넣습니다. 그 계열 도술에만 붙고, 전설 무기의 고정 10%와 더해집니다.</p>
-    </details>
-    <h4 id="wattr-h">몬스터 속성 피해 증가</h4>
-    <div class="chkrow" id="wattr" role="group" aria-labelledby="wattr-h"></div>
-    <p class="hint">전설 무기에는 무기 계열과 같은 계열의 피해 증가가 10% 고정으로 1줄 붙습니다(연타 무기 → 연타 피해 증가). 무기에 무작위로 붙는 속성 피해 증가 2개를 고르세요. 하나당 5%로 고정이고, 사냥터 몬스터의 속성이 고른 것과 같을 때만 피해가 늘어납니다.</p>
-  </section>
+  <div class="layout">
+    <aside>
+      <section class="card">
+        <h2>사냥터</h2>
+        <label class="fld">사냥터<select data-k="me.zone" id="monsel"></select></label>
+        <div class="chips" id="zoneinfo"></div>
+        <div class="flds two" style="margin-top:10px">
+          <label class="fld">1회 피격 (내가 잰 값)<input type="number" step="any" id="zonehit" data-zh="1" inputmode="decimal"></label>
+          <label class="fld">잰 상태<select id="zonehitshin" data-zh="1"></select></label>
+          <label class="fld">몰이 마릿수<input type="number" step="1" data-k="me.pull" inputmode="numeric"></label>
+          <label class="fld">근접 유효 마릿수<input type="number" step="any" data-k="me.nAtt" inputmode="decimal"></label>
+          <label class="fld">신식 효과 유지율 (%)<input type="number" step="any" data-k="me.shinUptime" inputmode="decimal"></label>
+          <label class="fld">근접 마릿수를 잰 덱<select data-k="me.refDeck"><option value="A">덱 A</option><option value="B">덱 B</option></select></label>
+        </div>
+        <details class="more">
+          <summary>몰이 모델 <span class="meta" id="gathersum"></span></summary>
+          <div class="flds two">
+            <label class="fld">몹이 모이는 시간 (초)<input type="number" step="any" data-k="me.gatherTime" inputmode="decimal" id="gtIn"></label>
+            <label class="fld">뭉침이 풀리는 시간 (초)<input type="number" step="any" data-k="me.spreadTime" inputmode="decimal" id="stIn"></label>
+            <label class="fld">흩어졌을 때 좁은 범위 효율 (%)<input type="number" step="any" data-k="me.spreadFactor" inputmode="decimal" id="sfIn"></label>
+          </div>
+          <p class="hint">몰이기(하늘의 심판, 연쇄 번개, 요기 폭발)에 맞은 몹은 내 주위로 모여듭니다. 그 뒤에 쓰는 좁은 범위 도술(난타 등)일수록 뭉친 몹을 많이 때리고, 몰이 없이 시간이 지나면 새로 생긴 몹이 흩어져 있어 덜 맞습니다. 그래서 스킬 사용 순서에서 몰이기를 앞에 두는 것이 중요합니다. 비우면 DB 공통규칙 값을 씁니다.</p>
+        </details>
+        <details class="more">
+          <summary>값 재는 법</summary>
+          <p class="hint">1회 피격은 방어력과 피해 감소에 따라 사람마다 달라 각자 재서 넣고, 사냥터마다 따로 저장됩니다. 평소처럼 신식이 켜진 채 맞은 숫자를 넣고 "잰 상태"에서 그 신식을 고르면 기본 피격으로 거꾸로 계산합니다. 칸이 비어 있으면 생존 판정을 하지 않습니다.</p>
+          <p class="hint">근접 유효 마릿수는 평소 내 주위에 붙어 때리는 몹 수이고, 신식 효과 유지율과 함께 아래 "화면 측정"으로 잴 수 있습니다. 다른 덱은 화력 비율만큼 근접 마릿수가 줄거나 늡니다.</p>
+        </details>
+      </section>
 
-  <div class="decks" id="decks"></div>
+      <section class="card">
+        <h2>무기</h2>
+        <div class="flds two">
+          <label class="fld">무기 계열<select data-k="me.weaponStyle" id="wstyle"></select></label>
+          <label class="fld">등급<span class="chk"><input type="checkbox" data-k="me.weaponLegend" id="wlegend"><span id="wlegend-t">전설 무기</span></span></label>
+        </div>
+        <details class="more" id="wextra">
+          <summary>옵션 추가 부여: 계열 피해 증가 <span class="meta" id="wextra-sum"></span></summary>
+          <div class="flds two" id="wextra-f"></div>
+          <p class="hint">무기 옵션 추가 부여로 붙은 계열 피해 증가(%)입니다. 그 계열 도술에만 붙고, 전설 무기의 고정 10%와 더해집니다.</p>
+        </details>
+        <h4 id="wattr-h">몬스터 속성 피해 증가</h4>
+        <div class="chkrow" id="wattr" role="group" aria-labelledby="wattr-h"></div>
+        <p class="hint">무기에 무작위로 붙는 속성 2개를 고르세요. 하나당 5% 고정이며, 사냥터 몬스터 종류 중 고른 속성의 비율만큼 평균 보너스로 계산합니다.</p>
+      </section>
+    </aside>
+
+    <div>
+      <div class="decks" id="decks"></div>
+    </div>
+  </div>
 
   <div class="cols2">
     <section class="card"><h2>덱 분석</h2><div id="detail"></div></section>
     <section class="card"><h2>생존 판정</h2><div id="surv"></div></section>
   </div>
+
+  <section class="card" id="capcard">
+    <h2>화면 측정 (1분)</h2>
+    <p class="hint" style="margin-top:0">게임 창을 공유해 1분 동안 체력바, 신식 버프, 스킬 아이콘을 읽습니다. 받는 피해와 회복, 신식 효과 유지율, 도술별 시전 수를 재서 내 값으로 맞출 수 있습니다. 화면은 이 브라우저 안에서만 처리하고 어디에도 올리지 않습니다.</p>
+    <div class="dhead" style="margin-top:10px">
+      <button type="button" class="btn primary" data-act="capStart" id="capStartBtn">게임 화면 선택</button>
+      <label class="fld" style="flex-direction:row;align-items:center;gap:6px">잴 덱<select id="capDeck"><option value="A">덱 A</option><option value="B">덱 B</option></select></label>
+      <button type="button" class="btn small" data-act="capSetup" disabled>영역 다시 지정</button>
+      <button type="button" class="btn small" data-act="capRecord" disabled>측정 시작 (60초)</button>
+      <button type="button" class="btn small" data-act="capStop" disabled>화면 공유 끝</button>
+    </div>
+    <p class="meta" id="capmsg" role="status">게임 화면을 선택하면 시작합니다.</p>
+    <div class="dhead" id="capstepbtns" hidden><button type="button" class="btn small" data-act="capSkip">이 도술 건너뛰기</button></div>
+    <details class="more" id="aoebox">
+      <summary>도술 범위 재기 <span class="meta" id="aoesum"></span></summary>
+      <p class="hint">하늘의 심판 6돌 파란 원을 기준(100%)으로, 다른 도술의 타격 범위가 그 원 면적의 몇 %인지 잽니다. 게임 화면을 공유한 뒤 이펙트가 보일 때 "지금 화면 잡기"를 누르고, 멈춘 화면에서 범위를 드래그로 감싸세요. 카메라 확대만 같으면 기준 원과 도술 범위를 다른 장면에서 잡아도 됩니다. 내가 잰 값이 DB 값보다 우선합니다.</p>
+      <div class="dhead" style="margin-top:8px">
+        <select id="aoeTarget" aria-label="잴 대상"></select>
+        <select id="aoeShape" aria-label="범위 모양"><option value="circle">원</option><option value="rect">네모</option></select>
+        <button type="button" class="btn small" data-act="aoeGrab">지금 화면 잡기</button>
+        <button type="button" class="btn small" data-act="aoeLive">실시간으로</button>
+      </div>
+      <div id="aoelist"></div>
+    </details>
+    <canvas id="capview"></canvas>
+    <div id="capres"></div>
+  </section>
 </div>
 <div id="toast" role="status"></div>
 
@@ -187,7 +259,7 @@ table.t{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeri
 (() => {
 'use strict';
 const DB_URL = 'https://chamchiyeonsi-default-rtdb.asia-southeast1.firebasedatabase.app/gamedb.json';
-const SNAPSHOT = {"meta":{"syncedAt":"2026-11-30 (내장 스냅샷)"},"tables":{"도술":{"S001":{"id":"S001","name":"주먹 지르기","style":"연타","type":"일반","baseCooldown":7,"castTime":0.4,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":4,"coef29":282.22,"coef39":315.65,"coef49":353.03,"coef50":357,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"정밀","buffType":"받는 피해 감소","buffTarget":"자신","buffValue":10,"buffDuration":10,"applyStatus":"충격","applyTarget":"대상","applyDuration":5},"S002":{"id":"S002","name":"휘둘러 내려치기","style":"연타","type":"일반","baseCooldown":6,"castTime":0.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":3,"coef29":241.13,"coef39":269.69,"coef49":301.63,"coef50":305.02,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"낙인","buffType":"보호막(공격력 %)","buffTarget":"자신","buffValue":15.1,"buffDuration":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S003":{"id":"S003","name":"묵직한 주먹","style":"연타","type":"일반","baseCooldown":9,"castTime":0.25,"maxTargets":1,"maxTargets6":1,"moveFlag":"돌진","hits":2,"coef29":436.95,"coef39":488.69,"coef49":546.57,"coef50":552.72,"breakType":"피해량","buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"자신","buffValue":15,"buffDuration":5},"S004":{"id":"S004","name":"연쇄 타격","style":"연타","type":"일반","baseCooldown":8,"castTime":0.55,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":5,"coef29":271.16,"coef39":303.27,"coef49":339.18,"coef50":343,"breakType":"피해량","buffTrigger":"적중 시","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":5},"S005":{"id":"S005","name":"회전 난격","style":"연타","type":"일반","baseCooldown":10,"castTime":1.4,"maxTargets":6,"maxTargets6":6,"moveFlag":"제자리","hits":7,"coef29":348.21,"coef39":389.45,"coef49":435.57,"coef50":440.47,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S006":{"id":"S006","name":"집중 연타","style":"연타","type":"일반","baseCooldown":9,"castTime":1.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":6,"coef29":402.58,"coef39":450.26,"coef49":503.58,"coef50":509.25,"breakType":"피해량","break6Dmg":60},"S007":{"id":"S007","name":"난타","style":"연타","type":"일반","baseCooldown":11,"castTime":1.8,"cdStartDelay":0.35,"maxTargets":10,"maxTargets6":10,"moveFlag":"제자리","hits":14,"hits6":17,"coef29":383.49,"coef39":428.91,"coef49":479.7,"coef50":485.1,"breakType":"피해량","break6Dmg":40,"break6FewTargetBonus":60},"S008":{"id":"S008","name":"폭주","style":"연타","type":"궁극","baseCooldown":50,"castTime":3,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":11,"coef29":2556.33,"coef39":2859.07,"coef49":3197.66,"coef50":3233.65,"breakType":"없음","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"화상","buffType":"추가 피해(타격당 공격력 %)","buffTarget":"대상","buffValue":38.8},"S009":{"id":"S009","name":"낙뢰","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":255.38,"coef39":285.63,"coef49":319.45,"coef50":323.05,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"관통","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S010":{"id":"S010","name":"날카로운 얼음창","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":5,"coef29":245.56,"coef39":274.64,"coef49":307.17,"coef50":310.62,"buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S011":{"id":"S011","name":"번개 폭풍","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":3,"coef29":247.78,"coef39":277.12,"coef49":309.94,"coef50":313.43,"breakType":"피해량","applyStatus":"감전","applyTarget":"대상","applyDuration":10,"applyStatus2":"마비","applyTarget2":"대상","applyDuration2":1},"S012":{"id":"S012","name":"붕괴하는 대지","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":2,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"추적","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":20,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S013":{"id":"S013","name":"서리의 잔향","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.5,"maxTargets":6,"moveFlag":"후퇴","hits":10,"coef29":208.9,"coef39":233.64,"coef49":261.31,"coef50":264.25,"buffTrigger":"적중 시","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":50,"buffDuration":5},"S014":{"id":"S014","name":"얼음화살","style":"파멸","type":"일반","baseCooldown":6,"castTime":1,"maxTargets":5,"moveFlag":"제자리","hits":5,"coef29":148.03,"coef39":165.56,"coef49":185.17,"coef50":187.25,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"원소","buffType":"추가 피해(시전당 1회, 공격력 %)","buffTarget":"대상","buffValue":35.6,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S015":{"id":"S015","name":"연쇄 번개","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":196.45,"coef39":219.71,"coef49":245.73,"coef50":248.5,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S016":{"id":"S016","name":"요혼격","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":1,"moveFlag":"제자리","hits":4,"coef29":221.77,"coef39":248.03,"coef49":277.4,"coef50":280.52,"breakType":"피해량","buffTrigger":"적중 시","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":5},"S017":{"id":"S017","name":"화염 분출","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S018":{"id":"S018","name":"화염구","style":"파멸","type":"일반","baseCooldown":11,"castTime":0.5,"maxTargets":5,"moveFlag":"제자리","hits":1,"coef29":272.12,"coef39":304.35,"coef49":340.39,"coef50":344.23,"breakType":"피해량","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S019":{"id":"S019","name":"요기 폭발","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":10,"moveFlag":"제자리","hits":5,"coef29":246.81,"coef39":276.04,"coef49":308.73,"coef50":312.2,"breakType":"피해량","break6Dmg":30,"break6FewTargetBonus":70},"S020":{"id":"S020","name":"하늘의 심판","style":"파멸","type":"일반","baseCooldown":12,"castTime":0.6,"maxTargets":4,"maxTargets6":20,"moveFlag":"제자리","falloffFrom":6,"falloffPer":10,"falloffMin":50,"hits":1,"hits6":5,"coef29":299.24,"coef39":334.68,"coef49":374.31,"coef50":378.53,"breakType":"피해량","break6Dmg":50,"condDmg":50,"condition":"요기범람","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S021":{"id":"S021","name":"대폭발","style":"파멸","type":"궁극","baseCooldown":50,"castTime":0.6,"maxTargets":30,"moveFlag":"제자리","falloffFrom":5,"falloffPer":3.08,"falloffMin":20,"hits":3,"coef29":1345.54,"coef39":1504.89,"coef49":1683.11,"coef50":1702.05,"breakType":"없음"},"S022":{"id":"S022","name":"불굴","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":1,"coef29":172.4,"coef39":187.39,"coef49":204.17,"coef50":205.95,"breakType":"대상 수","buffTrigger":"시전 시","buffType":"능력치 증가(스탯)","buffTarget":"파티","buffValue":100.8,"buffDuration":3},"S023":{"id":"S023","name":"산들 바람","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":190.22,"coef39":212.75,"coef49":237.91,"coef50":240.63,"buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"파티","buffValue":40.2,"buffDuration":1},"S024":{"id":"S024","name":"생명의 축복","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","breakType":"회복량","healTarget":"파티","healAtkPct":35.3,"healTicks":1},"S025":{"id":"S025","name":"생명의 흐름","style":"헌신","type":"일반","baseCooldown":15,"castTime":0.7,"moveFlag":"제자리","breakType":"대상 수","healTarget":"자신","healAtkPct":12.1,"healTicks":5,"healInterval":1},"S026":{"id":"S026","name":"최후의 저항","style":"헌신","type":"일반","baseCooldown":80,"moveFlag":"제자리","breakType":"쿨감만","applyStatus":"불사","applyTarget":"자신","applyDuration":3},"S027":{"id":"S027","name":"용맹의 기운","style":"헌신","type":"일반","baseCooldown":30,"castTime":0.7,"maxTargets":5,"moveFlag":"제자리","hits":2,"coef29":210.01,"coef39":234.88,"coef49":262.69,"coef50":265.65,"break6Dmg":30,"buffTrigger":"시전 시","buffType":"공격력 증가","buffTarget":"파티","buffValue":15,"buffDuration":10},"S028":{"id":"S028","name":"개전의 가호","style":"헌신","type":"궁극","baseCooldown":90,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":998.85,"coef39":1117.14,"coef49":1249.44,"coef50":1263.5,"breakType":"없음","buffTrigger":"시전 시","buffType":"보호막(공격력 %)","buffTarget":"파티","buffValue":121.1,"buffDuration":10}},"상태":{"r0004":{"name":"정밀","kind":"버프"},"r0005":{"name":"낙인","kind":"디버프"},"r0006":{"name":"충격","kind":"디버프"},"r0007":{"name":"파쇄","kind":"디버프"},"r0008":{"name":"기세","kind":"버프"},"r0009":{"name":"화상","kind":"디버프","effectType":"지속 피해","value":2},"r0010":{"name":"요기범람","kind":"버프"},"r0011":{"name":"연타 신식","kind":"버프","effectType":"받는 피해 감소","value":20},"r0012":{"name":"저격 신식","kind":"버프","effectType":"기타"},"r0013":{"name":"원소","kind":"버프"},"r0014":{"name":"관통","kind":"디버프"},"r0015":{"name":"한기","kind":"디버프"},"r0016":{"name":"감전","kind":"디버프","effectType":"지속 피해","value":2},"r0017":{"name":"마비","kind":"디버프","effectType":"행동 불가"},"r0018":{"name":"추적","kind":"디버프"},"r0019":{"name":"기절","kind":"디버프","effectType":"행동 불가"},"r0020":{"name":"침묵","kind":"디버프","effectType":"스킬 사용 불가"},"r0021":{"name":"불사","kind":"버프","effectType":"불사"},"r0022":{"name":"격노","kind":"버프","effectType":"주는 피해 증가","value":20}},"추가 효과":{"r0004":{"skillId":"S027","minBreak":6,"trigger":"시전 시","type":"주는 피해 증가","target":"파티","value":20,"duration":10},"r0005":{"skillId":"S028","trigger":"시전 시","type":"치명타 적중 증가","target":"파티","value":10,"duration":10},"r0006":{"skillId":"S028","trigger":"시전 시","type":"치명타 피해 증가","target":"파티","value":10,"duration":10},"r0007":{"skillId":"S028","trigger":"시전 시","type":"쿨타임 감소","target":"파티","value":10,"duration":10},"r0008":{"skillId":"S028","trigger":"시전 시","type":"기타","target":"자신","duration":0.7},"r0009":{"skillId":"S008","trigger":"시전 시","type":"기타","target":"자신","duration":3.4},"r0010":{"skillId":"S021","trigger":"시전 시","type":"기타","target":"자신","duration":0.7}},"수치 구간":{"r0004":{"skillId":"S022","field":"강화 수치","lv1":100.8,"lv29":127.3,"lv39":137.8,"lv49":148.8,"lv50":150},"r0005":{"skillId":"S023","field":"강화 수치","lv1":40.2,"lv29":46.5,"lv39":49,"lv49":51.7,"lv50":52},"r0006":{"skillId":"S024","field":"회복 공격력(%)","lv1":35.3,"lv29":45.9,"lv39":50.4,"lv49":55.4,"lv50":56},"r0007":{"skillId":"S025","field":"회복 공격력(%)","lv1":12.1,"lv29":15.7,"lv39":17.3,"lv49":19,"lv50":19.2},"r0008":{"skillId":"S026","field":"부여 지속","lv1":3,"lv29":4.6,"lv39":5.2,"lv49":5.9,"lv50":6},"r0009":{"skillId":"S027","field":"강화 수치","lv1":15,"lv29":17.7,"lv39":18.7,"lv49":19.8,"lv50":20},"r0010":{"skillId":"S028","field":"강화 수치","lv1":121.1,"lv29":157.6,"lv39":173.1,"lv49":190.2,"lv50":192},"r0011":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 적중 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13},"r0012":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 피해 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13}},"몬스터":{"M010":{"id":"M010","area":"요기의 동굴","name":"요기굴 맹독꼬리 녹전갈","power":"360K","targetType":"일반 요귀","attribute":"요수","level":92,"accuracy":1873,"critResist":884},"M011":{"id":"M011","area":"요기의 동굴","name":"요기굴 송곳꼬리 홍전갈","power":"360K","targetType":"일반 요귀","attribute":"요수","level":92,"accuracy":1873,"critResist":884},"M012":{"id":"M012","area":"요기의 동굴","name":"요기굴 역병 가름잠자리","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M013":{"id":"M013","area":"요기의 동굴","name":"요기굴 역병 매미","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M014":{"id":"M014","area":"요기의 동굴","name":"요기굴 역병꼬리 녹전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M015":{"id":"M015","area":"요기의 동굴","name":"요기굴 역병꼬리 청전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M016":{"id":"M016","area":"요기의 동굴","name":"요기굴 창백한 뿔전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M017":{"id":"M017","area":"요기의 동굴","name":"요기굴 푸른 도깨비불","power":"360K","targetType":"일반 요귀","attribute":"요마","level":92,"accuracy":1873,"critResist":884},"M018":{"id":"M018","area":"요기의 동굴","name":"요기굴 흑마귀붙이","power":"360K","targetType":"일반 요귀","attribute":"요마","level":92,"accuracy":1873,"critResist":884},"M019":{"id":"M019","area":"요기의 동굴","name":"요기굴 난폭한 요기 전갈","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M020":{"id":"M020","area":"요기의 동굴","name":"요기굴 맹독 가위벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M021":{"id":"M021","area":"요기의 동굴","name":"요기굴 백색귀","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M022":{"id":"M022","area":"요기의 동굴","name":"요기굴 부패한 가재","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M023":{"id":"M023","area":"요기의 동굴","name":"요기굴 사나운 말벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M024":{"id":"M024","area":"요기의 동굴","name":"요기굴 사나운 요기 가재","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M025":{"id":"M025","area":"요기의 동굴","name":"요기굴 사나운 요기 말벌","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M026":{"id":"M026","area":"요기의 동굴","name":"요기굴 역병귀","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M027":{"id":"M027","area":"요기의 동굴","name":"요기굴 요수화된 가재","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M028":{"id":"M028","area":"요기의 동굴","name":"요기굴 요수화된 장수말벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M029":{"id":"M029","area":"요기의 동굴","name":"요기굴 잠식된 가재","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M030":{"id":"M030","area":"요기의 동굴","name":"요기굴 잠식된 도사","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M031":{"id":"M031","area":"요기의 동굴","name":"요기굴 잠식된 부관","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M032":{"id":"M032","area":"요기의 동굴","name":"요기굴 잠식된 영산장 장로","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M033":{"id":"M033","area":"요기의 동굴","name":"요기굴 잠식된 요기 가재","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M034":{"id":"M034","area":"요기의 동굴","name":"요기굴 잠식된 타바로 병사","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M035":{"id":"M035","area":"요기의 동굴","name":"요기굴 전갈현감","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M036":{"id":"M036","area":"요기의 동굴","name":"요기굴 창백한 가위벌","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M037":{"id":"M037","area":"요기의 동굴","name":"요기굴 청동갑충","power":"370K","targetType":"일반 요귀","attribute":"요물","level":93,"accuracy":1885,"critResist":890},"M038":{"id":"M038","area":"요기의 동굴","name":"요기굴 토병 수호자","power":"370K","targetType":"일반 요귀","attribute":"요물","level":93,"accuracy":1885,"critResist":890},"M039":{"id":"M039","area":"요기의 동굴","name":"요기굴 흉폭한 맹독 전갈","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M040":{"id":"M040","area":"요기의 동굴","name":"요기굴 희생된 낭월문 문도","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M041":{"id":"M041","area":"비탄의 울림","name":"비탄의 가시지느러미 너울치","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M042":{"id":"M042","area":"비탄의 울림","name":"비탄의 걸신들린 독거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M043":{"id":"M043","area":"비탄의 울림","name":"비탄의 걸신들린 식인거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M044":{"id":"M044","area":"비탄의 울림","name":"비탄의 걸신들린 청사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M045":{"id":"M045","area":"비탄의 울림","name":"비탄의 걸신들린 홍사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M046":{"id":"M046","area":"비탄의 울림","name":"비탄의 광포한 요기전갈","power":"445K","targetType":"일반 요귀","attribute":"요마","level":97,"accuracy":2490,"critResist":1039},"M047":{"id":"M047","area":"비탄의 울림","name":"비탄의 난폭한 맹독전갈","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M048":{"id":"M048","area":"비탄의 울림","name":"비탄의 난폭한 뿔전갈","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M049":{"id":"M049","area":"비탄의 울림","name":"비탄의 대왕 식인거미","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M050":{"id":"M050","area":"비탄의 울림","name":"비탄의 맹독갈퀴 사마귀","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M051":{"id":"M051","area":"비탄의 울림","name":"비탄의 맹독지느러미 너울치","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M052":{"id":"M052","area":"비탄의 울림","name":"비탄의 역병날개 요기 박쥐","power":"445K","targetType":"일반 요귀","attribute":"요마","level":97,"accuracy":2490,"critResist":1039},"M053":{"id":"M053","area":"비탄의 울림","name":"비탄의 요수화된 담비","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M054":{"id":"M054","area":"비탄의 울림","name":"비탄의 원한서린 달걀귀신","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M055":{"id":"M055","area":"비탄의 울림","name":"비탄의 음산한 백사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M056":{"id":"M056","area":"비탄의 울림","name":"비탄의 창백한 백사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M057":{"id":"M057","area":"비탄의 울림","name":"비탄의 창백한 식인거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M058":{"id":"M058","area":"비탄의 울림","name":"비탄의 푸른뿔 달걀귀신","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M059":{"id":"M059","area":"비탄의 울림","name":"비탄의 핏빛갈퀴 사마귀","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M060":{"id":"M060","area":"비탄의 울림","name":"비탄의 흉폭한 독거미","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M061":{"id":"M061","area":"마을 어귀","name":"마을 어귀 방황하는 고대 제사장","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M062":{"id":"M062","area":"마을 어귀","name":"마을 어귀 부패한 호랑이","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M063":{"id":"M063","area":"마을 어귀","name":"마을 어귀 저주받은 도굴꾼","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M064":{"id":"M064","area":"마을 어귀","name":"마을 어귀 청색갈기 뿔발굽","power":"490K","targetType":"일반 요귀","attribute":"요수","level":99,"accuracy":2618,"critResist":1075},"M065":{"id":"M065","area":"마을 어귀","name":"마을 어귀 해골 파수견","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M004":{"id":"M004","area":"마을 어귀 깊은 곳","name":"마을 어귀 구목령","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M009":{"id":"M009","area":"마을 어귀 깊은 곳","name":"마을 어귀 대형 토병","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"attackType":"근접"},"M001":{"id":"M001","area":"마을 어귀 깊은 곳","name":"마을 어귀 독각귀","power":"530K","targetType":"일반 요귀","attribute":"원귀","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M008":{"id":"M008","area":"마을 어귀 깊은 곳","name":"마을 어귀 마도술사","power":"530K","targetType":"일반 요귀","attribute":"요마","level":102,"accuracy":2929,"critResist":1157,"hitDamage":1250,"attackType":"원거리"},"M066":{"id":"M066","area":"마을 어귀 깊은 곳","name":"마을 어귀 미쳐버린 원혼","power":"530K","targetType":"일반 요귀","attribute":"원귀","level":102,"accuracy":2929,"critResist":1157},"M003":{"id":"M003","area":"마을 어귀 깊은 곳","name":"마을 어귀 빛바랜 토병","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M067":{"id":"M067","area":"마을 어귀 깊은 곳","name":"마을 어귀 양철인형","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157},"M068":{"id":"M068","area":"마을 폐허","name":"마을 폐허 걸신들린 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M069":{"id":"M069","area":"마을 폐허","name":"마을 폐허 광포한 해골","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M070":{"id":"M070","area":"마을 폐허","name":"마을 폐허 구목령","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M071":{"id":"M071","area":"마을 폐허","name":"마을 폐허 도둑 해골","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M072":{"id":"M072","area":"마을 폐허","name":"마을 폐허 방황하는 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M073":{"id":"M073","area":"마을 폐허","name":"마을 폐허 백도깨비불","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M074":{"id":"M074","area":"마을 폐허","name":"마을 폐허 부패한 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M075":{"id":"M075","area":"마을 폐허","name":"마을 폐허 석장승귀","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M076":{"id":"M076","area":"마을 폐허","name":"마을 폐허 양철인형","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M077":{"id":"M077","area":"마을 폐허","name":"마을 폐허 한 맺힌 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M078":{"id":"M078","area":"마을 폐허","name":"마을 폐허 해골 광전사","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M079":{"id":"M079","area":"마을 폐허","name":"마을 폐허 해골 기병","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M080":{"id":"M080","area":"마을 폐허","name":"마을 폐허 해골 도사","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M081":{"id":"M081","area":"마을 폐허","name":"마을 폐허 해골 보초","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M082":{"id":"M082","area":"마을 폐허","name":"마을 폐허 해골 사냥꾼","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M083":{"id":"M083","area":"마을 폐허","name":"마을 폐허 해골 수문장","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M084":{"id":"M084","area":"마을 폐허","name":"마을 폐허 해골 약탈자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M085":{"id":"M085","area":"마을 폐허","name":"마을 폐허 해골 처형꾼","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M086":{"id":"M086","area":"마을 폐허","name":"마을 폐허 해골 추적자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M087":{"id":"M087","area":"마을 폐허","name":"마을 폐허 해골 파괴자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M088":{"id":"M088","area":"마을 폐허","name":"마을 폐허 해골 파수견","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M089":{"id":"M089","area":"숨겨진 해골 동굴","name":"해골 동굴 걸신들린 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M090":{"id":"M090","area":"숨겨진 해골 동굴","name":"해골 동굴 검은꼬리 전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M091":{"id":"M091","area":"숨겨진 해골 동굴","name":"해골 동굴 고통받는 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M092":{"id":"M092","area":"숨겨진 해골 동굴","name":"해골 동굴 광포한 적해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M093":{"id":"M093","area":"숨겨진 해골 동굴","name":"해골 동굴 두생일각","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M094":{"id":"M094","area":"숨겨진 해골 동굴","name":"해골 동굴 망태도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M095":{"id":"M095","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독그물 거미","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M096":{"id":"M096","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독꼬리 백전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M097":{"id":"M097","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독꼬리 청전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M098":{"id":"M098","area":"숨겨진 해골 동굴","name":"해골 동굴 몽달도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M099":{"id":"M099","area":"숨겨진 해골 동굴","name":"해골 동굴 방황하는 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M100":{"id":"M100","area":"숨겨진 해골 동굴","name":"해골 동굴 변이된 야생 도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M101":{"id":"M101","area":"숨겨진 해골 동굴","name":"해골 동굴 병사 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M102":{"id":"M102","area":"숨겨진 해골 동굴","name":"해골 동굴 분쇄자 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M103":{"id":"M103","area":"숨겨진 해골 동굴","name":"해골 동굴 수문장 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M104":{"id":"M104","area":"숨겨진 해골 동굴","name":"해골 동굴 요기나방","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M105":{"id":"M105","area":"숨겨진 해골 동굴","name":"해골 동굴 요기박쥐","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M106":{"id":"M106","area":"숨겨진 해골 동굴","name":"해골 동굴 원망하는 유령","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M107":{"id":"M107","area":"숨겨진 해골 동굴","name":"해골 동굴 음산한 거미","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M108":{"id":"M108","area":"숨겨진 해골 동굴","name":"해골 동굴 처녀도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M109":{"id":"M109","area":"숨겨진 해골 동굴","name":"해골 동굴 처형 집행자","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M110":{"id":"M110","area":"숨겨진 해골 동굴","name":"해골 동굴 허탈령","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M111":{"id":"M111","area":"동구밖","name":"동구밖 길 잃은 원혼","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M112":{"id":"M112","area":"동구밖","name":"동구밖 들개귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M113":{"id":"M113","area":"동구밖","name":"동구밖 매달린 귀신","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M114":{"id":"M114","area":"동구밖","name":"동구밖 목없는 귀신","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M115":{"id":"M115","area":"동구밖","name":"동구밖 백색귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M116":{"id":"M116","area":"동구밖","name":"동구밖 분노하는 원혼","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M117":{"id":"M117","area":"동구밖","name":"동구밖 역병귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M118":{"id":"M118","area":"동구밖","name":"동구밖 영혼없는 담비","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M119":{"id":"M119","area":"동구밖","name":"동구밖 유령 수호자","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M120":{"id":"M120","area":"동구밖","name":"동구밖 유령 침략자","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M121":{"id":"M121","area":"동구밖","name":"동구밖 유령두꺼비","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M122":{"id":"M122","area":"동구밖","name":"동구밖 자색갈기 뿔발굽","power":"695K","targetType":"일반 요귀","attribute":"요수","level":108,"accuracy":3650,"critResist":1503},"M123":{"id":"M123","area":"동구밖 깊은 곳","name":"동구밖 광기어린 원혼","power":"735K","targetType":"일반 요귀","attribute":"원귀","level":110,"accuracy":4057,"critResist":1651},"M124":{"id":"M124","area":"동구밖 깊은 곳","name":"동구밖 대형 토병","power":"735K","targetType":"일반 요귀","attribute":"요물","level":110,"accuracy":4057,"critResist":1651},"M125":{"id":"M125","area":"동구밖 깊은 곳","name":"동구밖 빛바랜 토병","power":"735K","targetType":"일반 요귀","attribute":"요물","level":110,"accuracy":4057,"critResist":1651}},"신식":{"r0004":{"name":"연타 신식","status":"격노","dmgUp":20,"dr":20,"bossDmg":20,"perStack":0.4,"maxStacks":50},"r0005":{"name":"저격 신식","dr":0}},"공통규칙":{"r0003":{"key":"breakDmgPerStage","value":3},"r0004":{"key":"breakCdPerStage","value":1.5},"r0005":{"key":"breakMaxStage","value":10},"r0006":{"key":"breakSpecialStage","value":6},"r0007":{"key":"mobAttackInterval","value":1.42},"r0008":{"key":"regenInterval","value":5.09},"r0009":{"key":"breakTargetPer2Stages","value":1},"r0010":{"key":"breakHealPer2Stages","value":3},"r0011":{"key":"evaBase","value":10},"r0012":{"key":"evaScale","value":90},"r0013":{"key":"critScale","value":80},"r0014":{"key":"critMax","value":80},"r0015":{"key":"critDmgBase","value":0},"r0016":{"key":"castGap","value":0.13},"r0017":{"key":"weaponAttrPct","value":5},"r0018":{"key":"weaponAttrSlots","value":2},"r0019":{"key":"weaponStylePct","value":10}}}};
+const SNAPSHOT = {"meta":{"syncedAt":"2026-11-30 (내장 스냅샷)"},"tables":{"도술":{"S001":{"id":"S001","name":"주먹 지르기","style":"연타","type":"일반","baseCooldown":7,"castTime":0.4,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":4,"coef29":282.22,"coef39":315.65,"coef49":353.03,"coef50":357,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"정밀","buffType":"받는 피해 감소","buffTarget":"자신","buffValue":10,"buffDuration":10,"applyStatus":"충격","applyTarget":"대상","applyDuration":5},"S002":{"id":"S002","name":"휘둘러 내려치기","style":"연타","type":"일반","baseCooldown":6,"castTime":0.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":3,"coef29":241.13,"coef39":269.69,"coef49":301.63,"coef50":305.02,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"낙인","buffType":"보호막(공격력 %)","buffTarget":"자신","buffValue":15.1,"buffDuration":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S003":{"id":"S003","name":"묵직한 주먹","style":"연타","type":"일반","baseCooldown":9,"castTime":0.25,"maxTargets":1,"maxTargets6":1,"moveFlag":"돌진","hits":2,"coef29":436.95,"coef39":488.69,"coef49":546.57,"coef50":552.72,"breakType":"피해량","buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"자신","buffValue":15,"buffDuration":5},"S004":{"id":"S004","name":"연쇄 타격","style":"연타","type":"일반","baseCooldown":8,"castTime":0.55,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":5,"coef29":271.16,"coef39":303.27,"coef49":339.18,"coef50":343,"breakType":"피해량","buffTrigger":"적중 시","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":5},"S005":{"id":"S005","name":"회전 난격","style":"연타","type":"일반","baseCooldown":10,"castTime":1.4,"maxTargets":6,"maxTargets6":6,"moveFlag":"제자리","hits":7,"coef29":348.21,"coef39":389.45,"coef49":435.57,"coef50":440.47,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S006":{"id":"S006","name":"집중 연타","style":"연타","type":"일반","baseCooldown":9,"castTime":1.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":6,"coef29":402.58,"coef39":450.26,"coef49":503.58,"coef50":509.25,"breakType":"피해량","break6Dmg":60},"S007":{"id":"S007","name":"난타","style":"연타","type":"일반","baseCooldown":11,"castTime":1.8,"cdStartDelay":0.35,"aoeShare":55,"maxTargets":10,"maxTargets6":10,"moveFlag":"제자리","hits":14,"hits6":17,"coef29":383.49,"coef39":428.91,"coef49":479.7,"coef50":485.1,"breakType":"피해량","break6Dmg":40,"break6FewTargetBonus":60},"S008":{"id":"S008","name":"폭주","style":"연타","type":"궁극","baseCooldown":50,"castTime":3,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":11,"coef29":2556.33,"coef39":2859.07,"coef49":3197.66,"coef50":3233.65,"breakType":"없음","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"화상","buffType":"추가 피해(타격당 공격력 %)","buffTarget":"대상","buffValue":38.8},"S009":{"id":"S009","name":"낙뢰","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":255.38,"coef39":285.63,"coef49":319.45,"coef50":323.05,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"관통","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S010":{"id":"S010","name":"날카로운 얼음창","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":5,"coef29":245.56,"coef39":274.64,"coef49":307.17,"coef50":310.62,"buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S011":{"id":"S011","name":"번개 폭풍","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":3,"coef29":247.78,"coef39":277.12,"coef49":309.94,"coef50":313.43,"breakType":"피해량","applyStatus":"감전","applyTarget":"대상","applyDuration":10,"applyStatus2":"마비","applyTarget2":"대상","applyDuration2":1},"S012":{"id":"S012","name":"붕괴하는 대지","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":2,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"추적","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":20,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S013":{"id":"S013","name":"서리의 잔향","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.5,"maxTargets":6,"moveFlag":"후퇴","hits":10,"coef29":208.9,"coef39":233.64,"coef49":261.31,"coef50":264.25,"buffTrigger":"적중 시","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":50,"buffDuration":5},"S014":{"id":"S014","name":"얼음화살","style":"파멸","type":"일반","baseCooldown":6,"castTime":1,"maxTargets":5,"moveFlag":"제자리","hits":5,"coef29":148.03,"coef39":165.56,"coef49":185.17,"coef50":187.25,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"원소","buffType":"추가 피해(시전당 1회, 공격력 %)","buffTarget":"대상","buffValue":35.6,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S015":{"id":"S015","name":"연쇄 번개","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"pull":"예","maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":196.45,"coef39":219.71,"coef49":245.73,"coef50":248.5,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S016":{"id":"S016","name":"요혼격","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":1,"moveFlag":"제자리","hits":4,"coef29":221.77,"coef39":248.03,"coef49":277.4,"coef50":280.52,"breakType":"피해량","buffTrigger":"적중 시","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":5},"S017":{"id":"S017","name":"화염 분출","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S018":{"id":"S018","name":"화염구","style":"파멸","type":"일반","baseCooldown":11,"castTime":0.5,"maxTargets":5,"moveFlag":"제자리","hits":1,"coef29":272.12,"coef39":304.35,"coef49":340.39,"coef50":344.23,"breakType":"피해량","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S019":{"id":"S019","name":"요기 폭발","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"aoeShare":100,"pull":"예","maxTargets":10,"moveFlag":"제자리","hits":5,"coef29":246.81,"coef39":276.04,"coef49":308.73,"coef50":312.2,"breakType":"피해량","break6Dmg":30,"break6FewTargetBonus":70},"S020":{"id":"S020","name":"하늘의 심판","style":"파멸","type":"일반","baseCooldown":12,"castTime":0.6,"aoeShare":100,"pull":"예","maxTargets":4,"maxTargets6":20,"moveFlag":"제자리","falloffFrom":6,"falloffPer":10,"falloffMin":50,"hits":1,"hits6":5,"coef29":299.24,"coef39":334.68,"coef49":374.31,"coef50":378.53,"breakType":"피해량","break6Dmg":50,"condDmg":50,"condition":"요기범람","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S021":{"id":"S021","name":"대폭발","style":"파멸","type":"궁극","baseCooldown":50,"castTime":0.6,"maxTargets":30,"moveFlag":"제자리","falloffFrom":5,"falloffPer":3.08,"falloffMin":20,"hits":3,"coef29":1345.54,"coef39":1504.89,"coef49":1683.11,"coef50":1702.05,"breakType":"없음"},"S022":{"id":"S022","name":"불굴","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":1,"coef29":172.4,"coef39":187.39,"coef49":204.17,"coef50":205.95,"breakType":"대상 수","buffTrigger":"시전 시","buffType":"능력치 증가(스탯)","buffTarget":"파티","buffValue":100.8,"buffDuration":3},"S023":{"id":"S023","name":"산들 바람","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":190.22,"coef39":212.75,"coef49":237.91,"coef50":240.63,"buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"파티","buffValue":40.2,"buffDuration":1},"S024":{"id":"S024","name":"생명의 축복","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","breakType":"회복량","healTarget":"파티","healAtkPct":35.3,"healTicks":1},"S025":{"id":"S025","name":"생명의 흐름","style":"헌신","type":"일반","baseCooldown":15,"castTime":0.7,"moveFlag":"제자리","breakType":"대상 수","healTarget":"자신","healAtkPct":12.1,"healTicks":5,"healInterval":1},"S026":{"id":"S026","name":"최후의 저항","style":"헌신","type":"일반","baseCooldown":80,"moveFlag":"제자리","breakType":"쿨감만","applyStatus":"불사","applyTarget":"자신","applyDuration":3},"S027":{"id":"S027","name":"용맹의 기운","style":"헌신","type":"일반","baseCooldown":30,"castTime":0.7,"maxTargets":5,"moveFlag":"제자리","hits":2,"coef29":210.01,"coef39":234.88,"coef49":262.69,"coef50":265.65,"break6Dmg":30,"buffTrigger":"시전 시","buffType":"공격력 증가","buffTarget":"파티","buffValue":15,"buffDuration":10},"S028":{"id":"S028","name":"개전의 가호","style":"헌신","type":"궁극","baseCooldown":90,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":998.85,"coef39":1117.14,"coef49":1249.44,"coef50":1263.5,"breakType":"없음","buffTrigger":"시전 시","buffType":"보호막(공격력 %)","buffTarget":"파티","buffValue":121.1,"buffDuration":10}},"상태":{"r0004":{"name":"정밀","kind":"버프"},"r0005":{"name":"낙인","kind":"디버프"},"r0006":{"name":"충격","kind":"디버프"},"r0007":{"name":"파쇄","kind":"디버프"},"r0008":{"name":"기세","kind":"버프"},"r0009":{"name":"화상","kind":"디버프","effectType":"지속 피해","value":2},"r0010":{"name":"요기범람","kind":"버프"},"r0011":{"name":"연타 신식","kind":"버프","effectType":"받는 피해 감소","value":20},"r0012":{"name":"저격 신식","kind":"버프","effectType":"기타"},"r0013":{"name":"원소","kind":"버프"},"r0014":{"name":"관통","kind":"디버프"},"r0015":{"name":"한기","kind":"디버프"},"r0016":{"name":"감전","kind":"디버프","effectType":"지속 피해","value":2},"r0017":{"name":"마비","kind":"디버프","effectType":"행동 불가"},"r0018":{"name":"추적","kind":"디버프"},"r0019":{"name":"기절","kind":"디버프","effectType":"행동 불가"},"r0020":{"name":"침묵","kind":"디버프","effectType":"스킬 사용 불가"},"r0021":{"name":"불사","kind":"버프","effectType":"불사"},"r0022":{"name":"격노","kind":"버프","effectType":"주는 피해 증가","value":20}},"추가 효과":{"r0004":{"skillId":"S027","minBreak":6,"trigger":"시전 시","type":"주는 피해 증가","target":"파티","value":20,"duration":10},"r0005":{"skillId":"S028","trigger":"시전 시","type":"치명타 적중 증가","target":"파티","value":10,"duration":10},"r0006":{"skillId":"S028","trigger":"시전 시","type":"치명타 피해 증가","target":"파티","value":10,"duration":10},"r0007":{"skillId":"S028","trigger":"시전 시","type":"쿨타임 감소","target":"파티","value":10,"duration":10},"r0008":{"skillId":"S028","trigger":"시전 시","type":"기타","target":"자신","duration":0.7},"r0009":{"skillId":"S008","trigger":"시전 시","type":"기타","target":"자신","duration":3.4},"r0010":{"skillId":"S021","trigger":"시전 시","type":"기타","target":"자신","duration":0.7}},"수치 구간":{"r0004":{"skillId":"S022","field":"강화 수치","lv1":100.8,"lv29":127.3,"lv39":137.8,"lv49":148.8,"lv50":150},"r0005":{"skillId":"S023","field":"강화 수치","lv1":40.2,"lv29":46.5,"lv39":49,"lv49":51.7,"lv50":52},"r0006":{"skillId":"S024","field":"회복 공격력(%)","lv1":35.3,"lv29":45.9,"lv39":50.4,"lv49":55.4,"lv50":56},"r0007":{"skillId":"S025","field":"회복 공격력(%)","lv1":12.1,"lv29":15.7,"lv39":17.3,"lv49":19,"lv50":19.2},"r0008":{"skillId":"S026","field":"부여 지속","lv1":3,"lv29":4.6,"lv39":5.2,"lv49":5.9,"lv50":6},"r0009":{"skillId":"S027","field":"강화 수치","lv1":15,"lv29":17.7,"lv39":18.7,"lv49":19.8,"lv50":20},"r0010":{"skillId":"S028","field":"강화 수치","lv1":121.1,"lv29":157.6,"lv39":173.1,"lv49":190.2,"lv50":192},"r0011":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 적중 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13},"r0012":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 피해 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13}},"몬스터":{"M010":{"id":"M010","area":"요기의 동굴","name":"요기굴 맹독꼬리 녹전갈","power":"360K","targetType":"일반 요귀","attribute":"요수","level":92,"accuracy":1873,"critResist":884},"M011":{"id":"M011","area":"요기의 동굴","name":"요기굴 송곳꼬리 홍전갈","power":"360K","targetType":"일반 요귀","attribute":"요수","level":92,"accuracy":1873,"critResist":884},"M012":{"id":"M012","area":"요기의 동굴","name":"요기굴 역병 가름잠자리","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M013":{"id":"M013","area":"요기의 동굴","name":"요기굴 역병 매미","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M014":{"id":"M014","area":"요기의 동굴","name":"요기굴 역병꼬리 녹전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M015":{"id":"M015","area":"요기의 동굴","name":"요기굴 역병꼬리 청전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M016":{"id":"M016","area":"요기의 동굴","name":"요기굴 창백한 뿔전갈","power":"360K","targetType":"일반 요귀","attribute":"원귀","level":92,"accuracy":1873,"critResist":884},"M017":{"id":"M017","area":"요기의 동굴","name":"요기굴 푸른 도깨비불","power":"360K","targetType":"일반 요귀","attribute":"요마","level":92,"accuracy":1873,"critResist":884},"M018":{"id":"M018","area":"요기의 동굴","name":"요기굴 흑마귀붙이","power":"360K","targetType":"일반 요귀","attribute":"요마","level":92,"accuracy":1873,"critResist":884},"M019":{"id":"M019","area":"요기의 동굴","name":"요기굴 난폭한 요기 전갈","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M020":{"id":"M020","area":"요기의 동굴","name":"요기굴 맹독 가위벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M021":{"id":"M021","area":"요기의 동굴","name":"요기굴 백색귀","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M022":{"id":"M022","area":"요기의 동굴","name":"요기굴 부패한 가재","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M023":{"id":"M023","area":"요기의 동굴","name":"요기굴 사나운 말벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M024":{"id":"M024","area":"요기의 동굴","name":"요기굴 사나운 요기 가재","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M025":{"id":"M025","area":"요기의 동굴","name":"요기굴 사나운 요기 말벌","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M026":{"id":"M026","area":"요기의 동굴","name":"요기굴 역병귀","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M027":{"id":"M027","area":"요기의 동굴","name":"요기굴 요수화된 가재","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M028":{"id":"M028","area":"요기의 동굴","name":"요기굴 요수화된 장수말벌","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M029":{"id":"M029","area":"요기의 동굴","name":"요기굴 잠식된 가재","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M030":{"id":"M030","area":"요기의 동굴","name":"요기굴 잠식된 도사","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M031":{"id":"M031","area":"요기의 동굴","name":"요기굴 잠식된 부관","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M032":{"id":"M032","area":"요기의 동굴","name":"요기굴 잠식된 영산장 장로","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M033":{"id":"M033","area":"요기의 동굴","name":"요기굴 잠식된 요기 가재","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M034":{"id":"M034","area":"요기의 동굴","name":"요기굴 잠식된 타바로 병사","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M035":{"id":"M035","area":"요기의 동굴","name":"요기굴 전갈현감","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M036":{"id":"M036","area":"요기의 동굴","name":"요기굴 창백한 가위벌","power":"370K","targetType":"일반 요귀","attribute":"원귀","level":93,"accuracy":1885,"critResist":890},"M037":{"id":"M037","area":"요기의 동굴","name":"요기굴 청동갑충","power":"370K","targetType":"일반 요귀","attribute":"요물","level":93,"accuracy":1885,"critResist":890},"M038":{"id":"M038","area":"요기의 동굴","name":"요기굴 토병 수호자","power":"370K","targetType":"일반 요귀","attribute":"요물","level":93,"accuracy":1885,"critResist":890},"M039":{"id":"M039","area":"요기의 동굴","name":"요기굴 흉폭한 맹독 전갈","power":"370K","targetType":"일반 요귀","attribute":"요수","level":93,"accuracy":1885,"critResist":890},"M040":{"id":"M040","area":"요기의 동굴","name":"요기굴 희생된 낭월문 문도","power":"370K","targetType":"일반 요귀","attribute":"요마","level":93,"accuracy":1885,"critResist":890},"M041":{"id":"M041","area":"비탄의 울림","name":"비탄의 가시지느러미 너울치","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M042":{"id":"M042","area":"비탄의 울림","name":"비탄의 걸신들린 독거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M043":{"id":"M043","area":"비탄의 울림","name":"비탄의 걸신들린 식인거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M044":{"id":"M044","area":"비탄의 울림","name":"비탄의 걸신들린 청사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M045":{"id":"M045","area":"비탄의 울림","name":"비탄의 걸신들린 홍사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M046":{"id":"M046","area":"비탄의 울림","name":"비탄의 광포한 요기전갈","power":"445K","targetType":"일반 요귀","attribute":"요마","level":97,"accuracy":2490,"critResist":1039},"M047":{"id":"M047","area":"비탄의 울림","name":"비탄의 난폭한 맹독전갈","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M048":{"id":"M048","area":"비탄의 울림","name":"비탄의 난폭한 뿔전갈","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M049":{"id":"M049","area":"비탄의 울림","name":"비탄의 대왕 식인거미","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M050":{"id":"M050","area":"비탄의 울림","name":"비탄의 맹독갈퀴 사마귀","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M051":{"id":"M051","area":"비탄의 울림","name":"비탄의 맹독지느러미 너울치","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M052":{"id":"M052","area":"비탄의 울림","name":"비탄의 역병날개 요기 박쥐","power":"445K","targetType":"일반 요귀","attribute":"요마","level":97,"accuracy":2490,"critResist":1039},"M053":{"id":"M053","area":"비탄의 울림","name":"비탄의 요수화된 담비","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M054":{"id":"M054","area":"비탄의 울림","name":"비탄의 원한서린 달걀귀신","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M055":{"id":"M055","area":"비탄의 울림","name":"비탄의 음산한 백사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M056":{"id":"M056","area":"비탄의 울림","name":"비탄의 창백한 백사마귀","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M057":{"id":"M057","area":"비탄의 울림","name":"비탄의 창백한 식인거미","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M058":{"id":"M058","area":"비탄의 울림","name":"비탄의 푸른뿔 달걀귀신","power":"445K","targetType":"일반 요귀","attribute":"원귀","level":97,"accuracy":2490,"critResist":1039},"M059":{"id":"M059","area":"비탄의 울림","name":"비탄의 핏빛갈퀴 사마귀","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M060":{"id":"M060","area":"비탄의 울림","name":"비탄의 흉폭한 독거미","power":"445K","targetType":"일반 요귀","attribute":"요수","level":97,"accuracy":2490,"critResist":1039},"M061":{"id":"M061","area":"마을 어귀","name":"마을 어귀 방황하는 고대 제사장","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M062":{"id":"M062","area":"마을 어귀","name":"마을 어귀 부패한 호랑이","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M063":{"id":"M063","area":"마을 어귀","name":"마을 어귀 저주받은 도굴꾼","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M064":{"id":"M064","area":"마을 어귀","name":"마을 어귀 청색갈기 뿔발굽","power":"490K","targetType":"일반 요귀","attribute":"요수","level":99,"accuracy":2618,"critResist":1075},"M065":{"id":"M065","area":"마을 어귀","name":"마을 어귀 해골 파수견","power":"490K","targetType":"일반 요귀","attribute":"원귀","level":99,"accuracy":2618,"critResist":1075},"M004":{"id":"M004","area":"마을 어귀 깊은 곳","name":"마을 어귀 구목령","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M009":{"id":"M009","area":"마을 어귀 깊은 곳","name":"마을 어귀 대형 토병","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"attackType":"근접"},"M001":{"id":"M001","area":"마을 어귀 깊은 곳","name":"마을 어귀 독각귀","power":"530K","targetType":"일반 요귀","attribute":"원귀","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M008":{"id":"M008","area":"마을 어귀 깊은 곳","name":"마을 어귀 마도술사","power":"530K","targetType":"일반 요귀","attribute":"요마","level":102,"accuracy":2929,"critResist":1157,"hitDamage":1250,"attackType":"원거리"},"M066":{"id":"M066","area":"마을 어귀 깊은 곳","name":"마을 어귀 미쳐버린 원혼","power":"530K","targetType":"일반 요귀","attribute":"원귀","level":102,"accuracy":2929,"critResist":1157},"M003":{"id":"M003","area":"마을 어귀 깊은 곳","name":"마을 어귀 빛바랜 토병","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M067":{"id":"M067","area":"마을 어귀 깊은 곳","name":"마을 어귀 양철인형","power":"530K","targetType":"일반 요귀","attribute":"요물","level":102,"accuracy":2929,"critResist":1157},"M068":{"id":"M068","area":"마을 폐허","name":"마을 폐허 걸신들린 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M069":{"id":"M069","area":"마을 폐허","name":"마을 폐허 광포한 해골","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M070":{"id":"M070","area":"마을 폐허","name":"마을 폐허 구목령","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M071":{"id":"M071","area":"마을 폐허","name":"마을 폐허 도둑 해골","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M072":{"id":"M072","area":"마을 폐허","name":"마을 폐허 방황하는 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M073":{"id":"M073","area":"마을 폐허","name":"마을 폐허 백도깨비불","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M074":{"id":"M074","area":"마을 폐허","name":"마을 폐허 부패한 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M075":{"id":"M075","area":"마을 폐허","name":"마을 폐허 석장승귀","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M076":{"id":"M076","area":"마을 폐허","name":"마을 폐허 양철인형","power":"565K","targetType":"일반 요귀","attribute":"요물","level":104,"accuracy":3170,"critResist":1223},"M077":{"id":"M077","area":"마을 폐허","name":"마을 폐허 한 맺힌 해골","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M078":{"id":"M078","area":"마을 폐허","name":"마을 폐허 해골 광전사","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M079":{"id":"M079","area":"마을 폐허","name":"마을 폐허 해골 기병","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223,"hitDamage":2755,"attackInterval":1.42,"attackType":"근접"},"M080":{"id":"M080","area":"마을 폐허","name":"마을 폐허 해골 도사","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M081":{"id":"M081","area":"마을 폐허","name":"마을 폐허 해골 보초","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M082":{"id":"M082","area":"마을 폐허","name":"마을 폐허 해골 사냥꾼","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M083":{"id":"M083","area":"마을 폐허","name":"마을 폐허 해골 수문장","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M084":{"id":"M084","area":"마을 폐허","name":"마을 폐허 해골 약탈자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M085":{"id":"M085","area":"마을 폐허","name":"마을 폐허 해골 처형꾼","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M086":{"id":"M086","area":"마을 폐허","name":"마을 폐허 해골 추적자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M087":{"id":"M087","area":"마을 폐허","name":"마을 폐허 해골 파괴자","power":"565K","targetType":"일반 요귀","attribute":"요마","level":104,"accuracy":3170,"critResist":1223},"M088":{"id":"M088","area":"마을 폐허","name":"마을 폐허 해골 파수견","power":"565K","targetType":"일반 요귀","attribute":"원귀","level":104,"accuracy":3170,"critResist":1223},"M089":{"id":"M089","area":"숨겨진 해골 동굴","name":"해골 동굴 걸신들린 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M090":{"id":"M090","area":"숨겨진 해골 동굴","name":"해골 동굴 검은꼬리 전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M091":{"id":"M091","area":"숨겨진 해골 동굴","name":"해골 동굴 고통받는 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M092":{"id":"M092","area":"숨겨진 해골 동굴","name":"해골 동굴 광포한 적해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M093":{"id":"M093","area":"숨겨진 해골 동굴","name":"해골 동굴 두생일각","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M094":{"id":"M094","area":"숨겨진 해골 동굴","name":"해골 동굴 망태도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M095":{"id":"M095","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독그물 거미","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M096":{"id":"M096","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독꼬리 백전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M097":{"id":"M097","area":"숨겨진 해골 동굴","name":"해골 동굴 맹독꼬리 청전갈","power":"610K","targetType":"일반 요귀","attribute":"요수","level":106,"accuracy":3405,"critResist":1409},"M098":{"id":"M098","area":"숨겨진 해골 동굴","name":"해골 동굴 몽달도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M099":{"id":"M099","area":"숨겨진 해골 동굴","name":"해골 동굴 방황하는 해골","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M100":{"id":"M100","area":"숨겨진 해골 동굴","name":"해골 동굴 변이된 야생 도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M101":{"id":"M101","area":"숨겨진 해골 동굴","name":"해골 동굴 병사 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M102":{"id":"M102","area":"숨겨진 해골 동굴","name":"해골 동굴 분쇄자 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M103":{"id":"M103","area":"숨겨진 해골 동굴","name":"해골 동굴 수문장 해골","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M104":{"id":"M104","area":"숨겨진 해골 동굴","name":"해골 동굴 요기나방","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M105":{"id":"M105","area":"숨겨진 해골 동굴","name":"해골 동굴 요기박쥐","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M106":{"id":"M106","area":"숨겨진 해골 동굴","name":"해골 동굴 원망하는 유령","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M107":{"id":"M107","area":"숨겨진 해골 동굴","name":"해골 동굴 음산한 거미","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M108":{"id":"M108","area":"숨겨진 해골 동굴","name":"해골 동굴 처녀도귀","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M109":{"id":"M109","area":"숨겨진 해골 동굴","name":"해골 동굴 처형 집행자","power":"610K","targetType":"일반 요귀","attribute":"요마","level":106,"accuracy":3405,"critResist":1409},"M110":{"id":"M110","area":"숨겨진 해골 동굴","name":"해골 동굴 허탈령","power":"610K","targetType":"일반 요귀","attribute":"원귀","level":106,"accuracy":3405,"critResist":1409},"M111":{"id":"M111","area":"동구밖","name":"동구밖 길 잃은 원혼","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M112":{"id":"M112","area":"동구밖","name":"동구밖 들개귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M113":{"id":"M113","area":"동구밖","name":"동구밖 매달린 귀신","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M114":{"id":"M114","area":"동구밖","name":"동구밖 목없는 귀신","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M115":{"id":"M115","area":"동구밖","name":"동구밖 백색귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M116":{"id":"M116","area":"동구밖","name":"동구밖 분노하는 원혼","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M117":{"id":"M117","area":"동구밖","name":"동구밖 역병귀","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M118":{"id":"M118","area":"동구밖","name":"동구밖 영혼없는 담비","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M119":{"id":"M119","area":"동구밖","name":"동구밖 유령 수호자","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M120":{"id":"M120","area":"동구밖","name":"동구밖 유령 침략자","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M121":{"id":"M121","area":"동구밖","name":"동구밖 유령두꺼비","power":"695K","targetType":"일반 요귀","attribute":"원귀","level":108,"accuracy":3650,"critResist":1503},"M122":{"id":"M122","area":"동구밖","name":"동구밖 자색갈기 뿔발굽","power":"695K","targetType":"일반 요귀","attribute":"요수","level":108,"accuracy":3650,"critResist":1503},"M123":{"id":"M123","area":"동구밖 깊은 곳","name":"동구밖 광기어린 원혼","power":"735K","targetType":"일반 요귀","attribute":"원귀","level":110,"accuracy":4057,"critResist":1651},"M124":{"id":"M124","area":"동구밖 깊은 곳","name":"동구밖 대형 토병","power":"735K","targetType":"일반 요귀","attribute":"요물","level":110,"accuracy":4057,"critResist":1651},"M125":{"id":"M125","area":"동구밖 깊은 곳","name":"동구밖 빛바랜 토병","power":"735K","targetType":"일반 요귀","attribute":"요물","level":110,"accuracy":4057,"critResist":1651}},"신식":{"r0004":{"name":"연타 신식","status":"격노","dmgUp":20,"dr":20,"bossDmg":20,"perStack":0.4,"maxStacks":50},"r0005":{"name":"저격 신식","dr":0}},"사냥터":{"r0004":{"key":"360K 요기의 동굴","area":"요기의 동굴","power":"360K","level":92,"accuracy":1873,"critResist":884},"r0005":{"key":"370K 요기의 동굴","area":"요기의 동굴","power":"370K","level":93,"accuracy":1885,"critResist":890},"r0006":{"key":"445K 비탄의 울림","area":"비탄의 울림","power":"445K","level":97,"accuracy":2490,"critResist":1039},"r0007":{"key":"490K 마을 어귀","area":"마을 어귀","power":"490K","level":99,"accuracy":2618,"critResist":1075},"r0008":{"key":"530K 마을 어귀 깊은 곳","area":"마을 어귀 깊은 곳","power":"530K","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42},"r0009":{"key":"565K 마을 폐허","area":"마을 폐허","power":"565K","level":104,"accuracy":3170,"critResist":1223,"hitDamage":2755,"attackInterval":1.42},"r0010":{"key":"610K 숨겨진 해골 동굴","area":"숨겨진 해골 동굴","power":"610K","level":106,"accuracy":3405,"critResist":1409},"r0011":{"key":"695K 동구밖","area":"동구밖","power":"695K","level":108,"accuracy":3650,"critResist":1503},"r0012":{"key":"735K 동구밖 깊은 곳","area":"동구밖 깊은 곳","power":"735K","level":110,"accuracy":4057,"critResist":1651}},"공통규칙":{"r0003":{"key":"breakDmgPerStage","value":3},"r0004":{"key":"breakCdPerStage","value":1.5},"r0005":{"key":"breakMaxStage","value":10},"r0006":{"key":"breakSpecialStage","value":6},"r0007":{"key":"mobAttackInterval","value":1.42},"r0008":{"key":"regenInterval","value":5.09},"r0009":{"key":"breakTargetPer2Stages","value":1},"r0010":{"key":"breakHealPer2Stages","value":3},"r0011":{"key":"evaBase","value":10},"r0012":{"key":"evaScale","value":90},"r0013":{"key":"critScale","value":80},"r0014":{"key":"critMax","value":80},"r0015":{"key":"critDmgBase","value":0},"r0016":{"key":"castGap","value":0.13},"r0017":{"key":"weaponAttrPct","value":5},"r0018":{"key":"weaponAttrSlots","value":2},"r0019":{"key":"weaponStylePct","value":10},"r0020":{"key":"dummyDamageFactor","value":0.1175},"r0021":{"key":"gatherTime","value":1.5},"r0022":{"key":"spreadTime","value":8},"r0023":{"key":"spreadFactor","value":40}}}};
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -206,11 +278,34 @@ function normalize(raw){
   for (const s of rows('도술')) if (s.id && s.name) skills[s.id] = s;
   const statuses = {};
   for (const s of rows('상태')) if (s.name) statuses[s.name] = s;
-  const rules = {breakDmgPerStage:3, breakCdPerStage:1.5, breakSpecialStage:6, mobAttackInterval:1.42, regenInterval:5.09, breakTargetPer2Stages:1, breakHealPer2Stages:3, evaBase:10, evaScale:90, critScale:80, critMax:80, critDmgBase:0, castGap:0.13, weaponAttrPct:5, weaponAttrSlots:2, weaponStylePct:10};
+  const rules = {breakDmgPerStage:3, breakCdPerStage:1.5, breakSpecialStage:6, mobAttackInterval:1.42, regenInterval:5.09, breakTargetPer2Stages:1, breakHealPer2Stages:3, evaBase:10, evaScale:90, critScale:80, critMax:80, critDmgBase:0, castGap:0.13, weaponAttrPct:5, weaponAttrSlots:2, weaponStylePct:10, dummyDamageFactor:0.1175, gatherTime:1.5, spreadTime:8, spreadFactor:40};
   for (const r of rows('공통규칙')) if (r.key && num(r.value) !== null) rules[r.key] = num(r.value);
+  const monsters = rows('몬스터').filter(m => m.id && m.name);
   return {skills, statuses, rules, extras:rows('추가 효과').filter(e => e.skillId), levels:rows('수치 구간').filter(l => l.skillId),
     shinsik:Object.fromEntries(rows('신식').filter(r => r.name).map(r => [r.name, r])),
-    monsters:rows('몬스터').filter(m => m.id && m.name), syncedAt:(raw.meta || {}).syncedAt || ''};
+    monsters, zones:buildZones(rows('사냥터'), monsters), syncedAt:(raw.meta || {}).syncedAt || ''};
+}
+// 사냥터 단위: 같은 사냥터 몬스터는 레벨·명중·치명타 저항·근접 피격이 같다. 속성 구성만 몬스터마다 다르다.
+function buildZones(zoneRows, monsters){
+  let zs = zoneRows.filter(z => z.key);
+  if (!zs.length){  // 예전 DB(사냥터 탭 없음): 몬스터에서 묶어 만든다
+    const m = new Map();
+    for (const x of monsters){ const k = ((x.power || '') + ' ' + (x.area || '')).trim(); if (!m.has(k)) m.set(k, {key:k, area:x.area, power:x.power, level:x.level, accuracy:x.accuracy, critResist:x.critResist}); }
+    zs = [...m.values()];
+  }
+  return zs.map(z => {
+    const ms = monsters.filter(x => x.area === z.area && (x.power || '') === (z.power || ''));
+    const attrCount = {}; for (const x of ms) if (x.attribute) attrCount[x.attribute] = (attrCount[x.attribute] || 0) + 1;
+    const melee = ms.find(x => num(x.hitDamage) !== null && x.attackType !== '원거리');
+    return Object.assign({}, z, {name:z.key, targetType:'일반 요귀', attrCount, monCount:ms.length,
+      hitDamage:num(z.hitDamage) ?? (melee ? num(melee.hitDamage) : null), attackInterval:num(z.attackInterval) ?? (melee ? num(melee.attackInterval) : null)});
+  }).sort((a, b) => (parseFloat(a.power) || 0) - (parseFloat(b.power) || 0));
+}
+// 무기 속성 2개가 그 사냥터 몬스터 중 몇 종에 해당하는지로 평균 보너스를 낸다(몬스터 종류별로 같은 비율로 잡는다고 가정)
+function attrBonus(z, sel){
+  const cnt = z.attrCount || {}, tot = Object.values(cnt).reduce((a, b) => a + b, 0);
+  if (!tot) return 0;
+  return (DB.rules.weaponAttrPct ?? 5) * (sel || []).reduce((a, k) => a + (cnt[k] || 0), 0) / tot;
 }
 async function loadDb(force){
   let src = '내장 스냅샷';
@@ -241,21 +336,101 @@ function defaultState(){
   A.shinsik = '연타 신식';
   // 사냥 영상(2026-11-30 08:44) 덱과 스킬 사용 순서
   A.slots = [['S025',4],['S019',6],['S007',6],['S020',6],['S011',0],['S015',1],['S008',0],['S005',0],['S004',0]].map(([id, brk]) => ({id, lv:49, brk}));
-  return {me:{hp:201406, atk:45165, evaStat:3205, critHit:3165, critDmg:23.19, regenTick:6205, healEff:0, pull:10, nAtt:3.45, refDeck:'A', monster:'M001', weaponStyle:'연타', weaponLegend:true, styleExtra:{}, weaponAttrs:['요물', '원귀'], normalDmg:0.56, bossDmg:1.76, normalDr:1.25, bossDr:1.25, accStat:2627, pen:1.8, dmgUp:0, def:34243, block:3987, critRes:1252, dr:0.86}, decks:{A, B:defDeck('비교 덱')}};
+  return {me:{hp:201406, atk:45165, evaStat:3205, critHit:3165, critDmg:23.19, regenTick:6205, healEff:0, pull:10, nAtt:3.45, refDeck:'A', zone:'530K 마을 어귀 깊은 곳', hits:{}, shinUptime:100, capture:{}, aoe:{}, aoeRef:null, weaponStyle:'연타', weaponLegend:true, styleExtra:{}, weaponAttrs:['요물', '원귀'], normalDmg:0.56, bossDmg:1.76, normalDr:1.25, bossDr:1.25, accStat:2627, pen:1.8, dmgUp:0, def:34243, block:3987, critRes:1252, dr:0.86, basicDmg:0, skillDmg:0, blockIgnore:0, pvpDmg:0, pvpAtk:4118, pvpAcc:218, penRes:0, critDmgRes:0, blockAmt:0, basicDr:0, skillDr:0, pvpDr:0, pvpDef:4226, pvpEva:215, pvpBlock:243, ccRes:0, ms:8.33, mountMs:65.17, deploy:0, potCap:729}, decks:{A, B:defDeck('비교 덱')}};
 }
-let S = defaultState();
-try { const s = JSON.parse(localStorage.getItem('hunt-v2')); if (s && s.decks) S = Object.assign(defaultState(), s, {me:Object.assign(defaultState().me, s.me || {})}); } catch(e){}
-for (const k of ['attrWolgwi', 'attrWongwi', 'attrYosu', 'attrYomul', 'attrYoma', 'dmgYeonta', 'dmgPamyeol', 'dmgHeonsin']) delete S.me[k];  // 예전 숫자 입력칸 → 무기 속성 선택
-if (!Array.isArray(S.me.weaponAttrs)) S.me.weaponAttrs = ['요물', '원귀'];
-// 예전 형식(8칸 + 궁극기 칸) → 9칸 사용 순서로 옮김
-for (const d of ['A', 'B']){
-  const dk = S.decks[d]; if (!dk) continue;
-  if (dk.ult && dk.ult.id && !dk.slots.some(x => x.id === dk.ult.id)){ const i = dk.slots.findIndex(x => !x.id); const u = {id:dk.ult.id, lv:dk.ult.lv || 49, brk:0}; if (i >= 0) dk.slots[i] = u; else dk.slots.push(u); }
-  delete dk.ult; delete dk.ultAuto;
-  while (dk.slots.length < 9) dk.slots.push(blankSlot());
-  dk.slots = dk.slots.slice(0, 9);
+function normalizeState(s){
+  const T = (s && s.decks) ? Object.assign(defaultState(), s, {me:Object.assign(defaultState().me, s.me || {}), decks:Object.assign(defaultState().decks, s.decks)}) : defaultState();
+  for (const k of ['attrWolgwi', 'attrWongwi', 'attrYosu', 'attrYomul', 'attrYoma', 'dmgYeonta', 'dmgPamyeol', 'dmgHeonsin']) delete T.me[k];  // 예전 숫자 입력칸 → 무기 속성 선택
+  if (!Array.isArray(T.me.weaponAttrs)) T.me.weaponAttrs = ['요물', '원귀'];
+  delete T.me.monster;  // 예전: 몬스터 선택 → 사냥터 선택
+  if (!T.me.hits || typeof T.me.hits !== 'object') T.me.hits = {};
+  if (num(T.me.hitOverride) !== null && T.me.hits[T.me.zone] === undefined) T.me.hits[T.me.zone] = num(T.me.hitOverride);  // 예전: 사냥터 구분 없는 피격 칸
+  delete T.me.hitOverride;
+  for (const k of Object.keys(T.me.hits)) if (typeof T.me.hits[k] !== 'object' || T.me.hits[k] === null) T.me.hits[k] = {v:num(T.me.hits[k]), shin:''};
+  if (!T.me.capture || typeof T.me.capture !== 'object') T.me.capture = {};
+  if (!T.me.aoe || typeof T.me.aoe !== 'object') T.me.aoe = {};
+  // 예전 형식(8칸 + 궁극기 칸) → 9칸 사용 순서로 옮김
+  for (const d of ['A', 'B']){
+    const dk = T.decks[d]; if (!dk) continue;
+    if (dk.ult && dk.ult.id && !dk.slots.some(x => x.id === dk.ult.id)){ const i = dk.slots.findIndex(x => !x.id); const u = {id:dk.ult.id, lv:dk.ult.lv || 49, brk:0}; if (i >= 0) dk.slots[i] = u; else dk.slots.push(u); }
+    delete dk.ult; delete dk.ultAuto;
+    while (dk.slots.length < 9) dk.slots.push(blankSlot());
+    dk.slots = dk.slots.slice(0, 9);
+  }
+  return T;
 }
-const save = () => { try { localStorage.setItem('hunt-v2', JSON.stringify(S)); } catch(e){} };
+let S = normalizeState((() => { try { return JSON.parse(localStorage.getItem('hunt-v2')); } catch(e){ return null; } })());
+const save = () => { try { localStorage.setItem('hunt-v2', JSON.stringify(S)); } catch(e){} cloudSave(); };
+
+/* ===== 지휘관 계정 저장 =====
+   로그인하지 않으면 이 브라우저에만 저장한다. 지휘관(commanders에 등록된 계정)으로 로그인하면
+   hunt/users/<UID>에 세팅 전체를 JSON 문자열로 저장하고, 다른 기기에서 로그인하면 그 세팅을 불러온다.
+   다른 사람의 세팅은 읽을 수 없다(규칙: 본인 UID만 읽기·쓰기). */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB3yR9FMmgSm0dw9FoEd0jAw6FGCKvSfe8",
+  authDomain: "chamchiyeonsi.firebaseapp.com",
+  databaseURL: "https://chamchiyeonsi-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "chamchiyeonsi",
+  storageBucket: "chamchiyeonsi.firebasestorage.app",
+  messagingSenderId: "371711326877",
+  appId: "1:371711326877:web:a1cb277218a16839c77274"
+};
+const FB_VER = '10.12.2';
+let fb = null, user = null, cloudT = 0;
+const cloud = {state:'init', at:null};
+const loadScript = src => new Promise((ok, no) => { const el = document.createElement('script'); el.src = src; el.onload = ok; el.onerror = no; document.head.appendChild(el); });
+async function initCloud(){
+  try {
+    const base = `https://cdn.jsdelivr.net/npm/firebase@${FB_VER}/`;
+    await loadScript(base + 'firebase-app-compat.js');
+    await loadScript(base + 'firebase-auth-compat.js');
+    await loadScript(base + 'firebase-database-compat.js');
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    fb = firebase;
+    fb.auth().onAuthStateChanged(onAuth);
+  } catch(e){ cloud.state = 'unavailable'; renderAuth(); }
+}
+const userRef = () => fb.database().ref('hunt/users/' + user.uid);
+const pushNow = () => userRef().set({state:JSON.stringify(S), updatedAt:fb.database.ServerValue.TIMESTAMP});
+const failState = e => (e && /permission/i.test(e.code || e.message || '')) ? 'denied' : 'error';
+async function onAuth(u){
+  user = u; clearTimeout(cloudT);
+  if (!u){ cloud.state = 'off'; renderAuth(); return; }
+  cloud.state = 'loading'; renderAuth();
+  try {
+    const v = (await userRef().get()).val();
+    if (v && v.state){
+      S = normalizeState(JSON.parse(v.state));
+      try { localStorage.setItem('hunt-v2', JSON.stringify(S)); } catch(e){}
+      renderStats(); renderMe(); renderWeapon(); renderDecks(); renderResults(); renderAoe();
+      cloud.state = 'ok'; cloud.at = v.updatedAt || Date.now();
+      toast('내 계정에 저장된 세팅을 불러왔습니다.');
+    } else {
+      await pushNow(); cloud.state = 'ok'; cloud.at = Date.now();
+      toast('이 브라우저의 세팅을 내 계정에 처음 저장했습니다.');
+    }
+  } catch(e){ cloud.state = failState(e); }
+  renderAuth();
+}
+function cloudSave(){
+  if (!user || !fb || cloud.state === 'loading' || cloud.state === 'denied') return;
+  clearTimeout(cloudT); cloud.state = 'pending'; renderAuth();
+  cloudT = setTimeout(async () => {
+    try { await pushNow(); cloud.state = 'ok'; cloud.at = Date.now(); } catch(e){ cloud.state = failState(e); }
+    renderAuth();
+  }, 1500);
+}
+function renderAuth(){
+  const nm = user ? (user.displayName || '로그인됨') : '';
+  const hm = cloud.at ? new Date(cloud.at).toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'}) : '';
+  const txt = {init:'계정 확인 중', unavailable:'계정 저장을 쓸 수 없어 이 브라우저에만 저장', off:'이 브라우저에만 저장',
+    loading:`${nm} · 내 세팅 불러오는 중`, pending:`${nm} · 저장 중`, ok:`${nm} · 내 계정에 저장됨 ${hm}`,
+    denied:`${nm} · 지휘관 등록이 안 된 계정이라 이 브라우저에만 저장`, error:`${nm} · 계정 저장 실패, 이 브라우저에만 저장됨`}[cloud.state];
+  $('#authinfo').textContent = txt;
+  $('#authbtn').hidden = !fb;
+  $('#authbtn').textContent = user ? '로그아웃' : '지휘관 로그인';
+  $('#authbtn').dataset.act = user ? 'logout' : 'login';
+}
 
 /* ===== 강화 구간 ===== */
 const COEF_CURVE = [[1,1],[29,1.368],[39,1.5301],[49,1.71126],[50,1.73054]];
@@ -290,7 +465,7 @@ function shinsikOf(deck){
   const st = DB.statuses[deck.shinsik] || {};
   return st.effectType === '받는 피해 감소' ? {dr:num(st.value)} : {};
 }
-const curMon = () => DB.monsters.find(m => m.id === S.me.monster) || DB.monsters[0] || {};
+const curMon = () => DB.zones.find(z => z.key === S.me.zone) || DB.zones.find(z => z.hitDamage) || DB.zones[0] || {};
 function evaRate(mon){
   const R = DB.rules, E = num(S.me.evaStat), A = num(mon.accuracy);
   if (E === null || A === null) return {v:0, how:'몬스터 명중 미확인, 0%로 계산'};
@@ -335,11 +510,20 @@ function resolve(slot, isUlt){
     flat:lvValue(s.id, '회복 고정량', '', s.healFlat, L), ticks:num(s.healTicks) || 1, interval:num(s.healInterval) || 0, mult:healMult};
   const coef = coefAt(s, L);
   if (coef === null && num(s.hits)) warnSet.add(`${s.name}: 계수가 비어 있음`);
-  return {s, id:s.id, name:s.name, L, b, ult, cd, cdDelay:num(s.cdStartDelay) || 0, cast:num(s.castTime) ?? 0.5, coef:coef || 0, mult, maxT, hits, fo, few,
+  return {s, id:s.id, name:s.name, L, b, ult, cd, cdDelay:num(s.cdStartDelay) || 0, aoe:num((S.me.aoe || {})[s.id]) ?? num(s.aoeShare), pull:s.pull === '예' || s.pull === true || s.pull === 1, cast:num(s.castTime) ?? 0.5, coef:coef || 0, mult, maxT, hits, fo, few,
     cond:num(s.condDmg) && s.condition ? {status:s.condition, v:num(s.condDmg)} : null, effs, applies, heal};
 }
-function targetFactor(r, n){
-  const hit = Math.max(1, Math.min(n, r.maxT));
+// 뭉침 모델: 몰이기(하늘의 심판 등)에 맞은 몹이 내 주위로 모여들고(gatherTime), 몰이 없이 시간이 지나면 새로 생긴 몹이 흩어져 있어 풀린다(spreadTime).
+// 좁은 범위 도술(타격 범위 100% 미만, 몰이기 아님)은 뭉침 c에 따라 흩어졌을 때 효율(spreadFactor)과 뭉쳤을 때(타격 범위 값 그대로) 사이에서 맞힌다.
+function gatherParams(){
+  const R = DB.rules, me = S.me;
+  return {gT:Math.max(0.1, num(me.gatherTime) ?? R.gatherTime ?? 1.5), sT:Math.max(0.5, num(me.spreadTime) ?? R.spreadTime ?? 8), f0:Math.max(0, Math.min(100, num(me.spreadFactor) ?? R.spreadFactor ?? 40)) / 100};
+}
+function targetFactor(r, n, c){
+  // 이 도술 범위에 들어오는 몹 수 = 몰이 마릿수 × 타격 범위(하늘의 심판 6돌 원 대비 면적 비율) × 뭉침 보정, 최대 타격 수까지
+  let eff = r.aoe !== null && r.aoe !== undefined ? n * r.aoe / 100 : n;
+  if (c !== undefined && !r.pull && r.aoe !== null && r.aoe !== undefined && r.aoe < 100){ const f0 = gatherParams().f0; eff *= f0 + (1 - f0) * c; }
+  const hit = Math.max(1, Math.min(eff, r.maxT));
   let per = 1;
   if (r.fo && hit >= r.fo.from) per = Math.max(1 - (hit - r.fo.from + 1) * r.fo.per / 100, r.fo.min / 100);
   let tot = hit * per;
@@ -352,9 +536,10 @@ function targetFactor(r, n){
 function simulate(deck, n, ctx, isBoss){
   const sh = shinsikOf(deck), me = S.me, mon = ctx.mon;
   const styleMul = Object.fromEntries(weaponStyles().map(st => [st, 1 + ((me.weaponLegend && me.weaponStyle === st ? (DB.rules.weaponStylePct ?? 10) : 0) + (num((me.styleExtra || {})[st]) || 0)) / 100]));
-  const attrMul = 1 + (((me.weaponAttrs || []).includes(mon.attribute) ? (DB.rules.weaponAttrPct ?? 5) : 0) || 0) / 100;
-  const tgtTypeMul = 1 + ((isBoss ? (num(me.bossDmg) || 0) + (num(sh.bossDmg) || 0) : (num(me.normalDmg) || 0))) / 100;
-  const shDmg = ((num(sh.dmgUp) || 0) + (num(me.dmgUp) || 0)) / 100;
+  const attrMul = 1 + (attrBonus(mon, me.weaponAttrs) || 0) / 100;
+  const shUp = shinUp();
+  const tgtTypeMul = 1 + ((isBoss ? (num(me.bossDmg) || 0) + (num(sh.bossDmg) || 0) * shUp : (num(me.normalDmg) || 0))) / 100;
+  const shDmg = ((num(sh.dmgUp) || 0) * shUp + (num(me.dmgUp) || 0) + (num(me.skillDmg) || 0)) / 100;  // 도술 공격 피해 증가는 피해 증가와 같은 묶음으로 가정
   const list = [];
   deck.slots.forEach(sl => { if (sl.id){ const r = resolve(sl, false); if (r) list.push(r); } });
   const dt = 0.05, T = 300, W0 = 30, win = T - W0;
@@ -398,12 +583,13 @@ function simulate(deck, n, ctx, isBoss){
     return 0;
   }
   const steps = Math.round(T / dt);
+  const GP = gatherParams(); let gA = 0, gC = 0, gInt = 0; const hitSum = list.map(() => 0);
   for (let k = 0; k < steps; k++){
     const t = k * dt, inW = t >= W0;
     if (t >= busy - 1e-9){
       const j = list.findIndex((r, i) => t >= ready[i] - 1e-9);
       if (j >= 0){
-        const r = list[j], tf = targetFactor(r, n);
+        const r = list[j], tf = targetFactor(r, n, n > 1 ? gC : 1);
         busy = t + r.cast + (DB.rules.castGap ?? 0.13);
         ready[j] = t + r.cdDelay + r.cd * Math.max(0.5, 1 - sumBuff('cdr', t));
         if (inW && last[j] !== null){ gap[j][0] += t - last[j] - r.cd - r.cdDelay; gap[j][1]++; }
@@ -421,7 +607,8 @@ function simulate(deck, n, ctx, isBoss){
         const cm = critMul(t);
         const d = (r.coef / 100 * r.mult * tf.tot * condM + extra) * outMul(t) * cm * (styleMul[r.s.style] || 1);
         if (inW){ critAcc += cm; critN++; }
-        if (inW){ dmg[j] += d; casts[j]++; }
+        if (inW){ dmg[j] += d; casts[j]++; hitSum[j] += tf.hit; }
+        if (r.pull && n > 1) gA = 1;  // 몰이기: 사냥터 몹을 모두 끌어모은다
         const H = r.heal;
         if (H.atk || H.pct || H.flat){
           const amt = (atk * (H.atk || 0) / 100 + ctx.hp * (H.pct || 0) / 100 + (H.flat || 0)) * H.mult * healEff;
@@ -429,6 +616,7 @@ function simulate(deck, n, ctx, isBoss){
         }
       }
     }
+    gA -= gA * dt / GP.sT; gC += (gA - gC) * dt / GP.gT; if (inW) gInt += gC * dt;
     for (let i = healQ.length - 1; i >= 0; i--) if (healQ[i].t <= t){ if (inW) heal += healQ[i].v; healQ.splice(i, 1); }
     if (!inW) continue;
     const m = outMul(t);
@@ -446,9 +634,9 @@ function simulate(deck, n, ctx, isBoss){
     for (const key of ['dmgUp', 'atkUp', 'vuln', 'defEq']) { const v = sumBuff(key, t); if (v) up['버프:' + key] = (up['버프:' + key] || 0) + dt; }
     if (k % 200 === 0) for (let i = buffs.length - 1; i >= 0; i--) if (buffs[i].until < t) buffs.splice(i, 1);
   }
-  const per = list.map((r, j) => ({r, dps:dmg[j] / win, cpm:casts[j] / win * 60, delay:gap[j][1] ? gap[j][0] / gap[j][1] : null}));
+  const per = list.map((r, j) => ({r, dps:dmg[j] / win, cpm:casts[j] / win * 60, delay:gap[j][1] ? gap[j][0] / gap[j][1] : null, avgHit:casts[j] ? hitSum[j] / casts[j] : null}));
   const total = per.reduce((a, p) => a + p.dps, 0) + dotDmg / win;
-  return {per, total, critAvg:critN ? critAcc / critN : 1, dot:dotDmg / win, hps:heal / win, sps:shield / win, cc:Math.min(1, ccInt / win), dr:drInt / win,
+  return {per, total, gather:gInt / win, critAvg:critN ? critAcc / critN : 1, dot:dotDmg / win, hps:heal / win, sps:shield / win, cc:Math.min(1, ccInt / win), dr:drInt / win,
     up:Object.fromEntries(Object.entries(up).map(([k, v]) => [k, v / win])), notModeled:[...notModeled], condMissing:[...condMissing].filter(x => !condHit.has(x))};
 }
 
@@ -456,9 +644,10 @@ function simulate(deck, n, ctx, isBoss){
 function survival(d, H, deck){
   const me = S.me, R = DB.rules;
   const mon = curMon(), eva = evaRate(mon);
-  const shinDr = (num(shinsikOf(deck).dr) || 0) / 100, ownDr = ((num(me.normalDr) || 0) + (num(me.dr) || 0)) / 100;
+  const shinDr = (num(shinsikOf(deck).dr) || 0) / 100 * shinUp(), ownDr = ((num(me.normalDr) || 0) + (num(me.dr) || 0) + (num(me.basicDr) || 0)) / 100;
   // 피해 감소는 더해서 적용(가정). 몬스터 탭의 1회 피격은 피해 감소·일반 요귀 피해 감소가 이미 들어간 실측값이라 그만큼 되돌린 뒤 합산한다.
-  const D = (num(mon.hitDamage) || 0) * Math.max(0.1, 1 - ownDr - shinDr - H[d].dr) / (1 - ownDr);
+  const hit0 = baseHit(mon), hrec = hitRec(mon.key);
+  const D = (hit0 || 0) * Math.max(0.1, 1 - ownDr - shinDr - H[d].dr) / (1 - ownDr);
   const itv = num(mon.attackInterval) || R.mobAttackInterval;
   const ref = H[me.refDeck] || H.A, ratio = (ref.total > 0 && H[d].total > 0) ? ref.total / H[d].total : 1;
   const nAtt = Math.min((num(me.nAtt) || 0) * ratio, Math.max(1, num(me.pull) || 10));
@@ -466,7 +655,7 @@ function survival(d, H, deck){
   const regen = (num(me.regenTick) || 0) / R.regenInterval;
   const hps = regen + H[d].hps + H[d].sps;
   const net = hps - dtps, hp = num(me.hp) || 0;
-  return {mon, eva, ownDr, noHit:num(mon.hitDamage) === null, shinDr, D, itv, ratio, nAtt, dtps, regen, hps, net, ttd:net < 0 ? hp / -net : Infinity};
+  return {mon, eva, ownDr, noHit:hit0 === null, hit0, hrec, perMob:D / itv * (1 - eva.v) * (1 - H[d].cc), shinDr, D, itv, ratio, nAtt, dtps, regen, hps, net, ttd:net < 0 ? hp / -net : Infinity};
 }
 
 /* ===== 그리기 ===== */
@@ -495,7 +684,7 @@ function renderDecks(){
       <div class="dhead"><input type="text" data-d="${d}" data-f="name" value="${esc(dk.name)}" aria-label="덱 이름">
         <select data-d="${d}" data-f="shinsik" aria-label="신식"><option value="">신식 없음</option>${shin.map(n => `<option ${dk.shinsik === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
         <button type="button" class="btn small" data-act="copy" data-d="${d}">${d === 'A' ? 'A → B 복사' : 'B → A 복사'}</button></div>
-      <div class="slothead"><span></span><span>도술 (위에서부터 스킬 사용 순서, 궁극기 포함)</span><span>강화</span><span>돌파</span><span></span></div>
+      <div class="slothead"><span></span><span>도술 (스킬 사용 순서)</span><span>강화</span><span>돌파</span><span></span></div>
       ${rows}
     </div>`;
   }).join('');
@@ -513,7 +702,41 @@ function compute(){
   return R;
 }
 const tt = s => !Number.isFinite(s) ? '무한' : s >= 120 ? fmt(s / 60, 1) + '분' : fmt(s, 0) + '초';
+const hitRec = k => { const h = (S.me.hits || {})[k]; return (h && typeof h === 'object') ? h : (num(h) !== null ? {v:num(h), shin:''} : null); };
+const shinUp = () => Math.max(0, Math.min(100, num(S.me.shinUptime) ?? 100)) / 100;
+// 신식이 켜진 채 잰 피격을 신식 피해 감소 전 기본 피격으로 되돌린다(피해 감소는 더해서 적용, 공통규칙 drAdditive)
+function baseHit(z){
+  const h = hitRec(z.key); if (!h || num(h.v) === null) return null;
+  const own = ((num(S.me.normalDr) || 0) + (num(S.me.dr) || 0) + (num(S.me.basicDr) || 0)) / 100;
+  const sd = h.shin ? (num((DB.shinsik[h.shin] || {}).dr) || 0) / 100 : 0;
+  return num(h.v) * (1 - own) / Math.max(0.1, 1 - own - sd);
+}
+function zoneHitField(){
+  const z = curMon(), el = $('#zonehit'), rec = hitRec(z.key), v = rec ? num(rec.v) : null;
+  if (document.activeElement !== el) el.value = v ?? '';
+  const names = Object.keys(DB.shinsik).filter(n => num(DB.shinsik[n].dr));
+  $('#zonehitshin').innerHTML = '<option value="">신식 효과 없음</option>' + names.map(n => `<option value="${esc(n)}" ${rec && rec.shin === n ? 'selected' : ''}>${esc(n)} 켜짐 (받는 피해 −${fmt(num(DB.shinsik[n].dr), 0)}%)</option>`).join('');
+  el.placeholder = num(z.hitDamage) !== null ? `참고 ${fmt(num(z.hitDamage), 0)}` : '직접 재서 입력'; el.title = num(z.hitDamage) !== null ? `참고값은 방어력 34,243 캐릭터가 잰 값입니다` : '';
+}
+function gatherFields(){
+  const R = DB.rules;
+  $('#gtIn').placeholder = R.gatherTime ?? 1.5; $('#stIn').placeholder = R.spreadTime ?? 8; $('#sfIn').placeholder = R.spreadFactor ?? 40;
+  const g = gatherParams(); $('#gathersum').textContent = `(모이는 ${fmt(g.gT, 1)}초, 풀리는 ${fmt(g.sT, 1)}초, 흩어짐 ${fmt(g.f0 * 100, 0)}%)`;
+}
+function zoneInfo(){
+  zoneHitField(); gatherFields();
+  const z = curMon(), cnt = z.attrCount || {}, tot = Object.values(cnt).reduce((a, b) => a + b, 0), sel = S.me.weaponAttrs || [];
+  const hit = sel.reduce((a, k) => a + (cnt[k] || 0), 0), eva = evaRate(z), cr = critRate(num(S.me.critHit), z);
+  const chips = [];
+  if (z.level) chips.push(`Lv${z.level}`);
+  if (num(z.accuracy) !== null) chips.push(`명중 ${fmt(num(z.accuracy), 0)}`);
+  if (num(z.critResist) !== null) chips.push(`치명타 저항 ${fmt(num(z.critResist), 0)}`);
+  chips.push(`내 회피율 ${pct(eva.v, 2)}`, `내 치명타율 ${pct(cr, 2)}`);
+  const comp = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip${sel.includes(k) ? '' : ' dim'}">${esc(k)} ${v}</span>`).join('');
+  $('#zoneinfo').innerHTML = chips.map(c => `<span class="chip">${c}</span>`).join('') + (tot ? comp + `<span class="chip">무기 속성 ${hit}/${tot}종, 피해 +${fmt(attrBonus(z, sel), 1)}%</span>` : '');
+}
 function renderResults(){
+  zoneInfo(); statSummary(); statDerived();
   const R = compute(); lastR = R;
   $('#verdict').innerHTML = ['A', 'B'].map(d => {
     const r = R[d], v = r.surv, empty = !r.hunt.per.length;
@@ -523,9 +746,10 @@ function renderResults(){
       <div class="vgrid">
         <div>사냥 ${R.n}마리<b>${fmt(r.hunt.total * 100, 0)}%/초</b></div>
         <div>보스 1마리<b>${fmt(r.boss.total * 100, 0)}%/초</b></div>
-        <div>체력 증감<b class="${v.net >= 0 ? 'good' : 'bad'}">${v.net >= 0 ? '+' : '−'}${fmt(Math.abs(v.net), 0)}/초</b></div>
+        <div>체력 증감${v.noHit ? '<b>—</b>' : `<b class="${v.net >= 0 ? 'good' : 'bad'}">${v.net >= 0 ? '+' : '−'}${fmt(Math.abs(v.net), 0)}/초</b>`}</div>
       </div>
-      <div class="vline">${v.net >= 0 ? '무한 사냥 가능' : '약 ' + tt(v.ttd) + ' 버팀'}</div>`}
+      <div class="vline">${v.noHit ? '이 사냥터 1회 피격을 넣으면 생존 판정' : v.net >= 0 ? '무한 사냥 가능' : '약 ' + tt(v.ttd) + ' 버팀'}</div>
+      <p class="meta" style="margin:4px 0 0">허수아비 기준 실제 피해 약 ${fmt(r.hunt.total * (num(S.me.atk) || 0) * DB.rules.dummyDamageFactor, 0)}/초 (사냥) · ${fmt(r.boss.total * (num(S.me.atk) || 0) * DB.rules.dummyDamageFactor, 0)}/초 (1마리)</p>`}
     </div>`;
   }).join('');
   $('#detail').innerHTML = ['A', 'B'].map(d => {
@@ -533,9 +757,9 @@ function renderResults(){
     if (!h.per.length) return '';
     const bm = new Map(b.per.map(p => [p.r.id + p.r.L + p.r.b, p]));
     let rows = h.per.map(p => { const bp = bm.get(p.r.id + p.r.L + p.r.b);
-      return `<tr><td>${esc(p.r.name)}${p.r.ult ? ' (궁)' : ''}</td><td>${p.r.L}강 ${p.r.ult ? '' : p.r.b + '돌'}</td><td>${fmt(p.r.cd, 2)}초${p.r.cdDelay ? ' (+' + fmt(p.r.cdDelay, 2) + ')' : ''}</td><td>${fmt(p.cpm, 1)}</td>
+      return `<tr><td>${esc(p.r.name)}${p.r.ult ? ' (궁)' : ''}</td><td>${p.r.L}강 ${p.r.ult ? '' : p.r.b + '돌'}</td><td>${fmt(p.r.cd, 2)}초${p.r.cdDelay ? ' (+' + fmt(p.r.cdDelay, 2) + ')' : ''}</td><td>${p.r.coef && p.avgHit !== null ? fmt(p.avgHit, 1) + '마리' : '—'}</td><td>${fmt(p.cpm, 1)}</td>
         <td>${p.delay === null ? '—' : fmt(Math.max(0, p.delay), 2) + '초'}</td><td>${fmt(p.dps * 100, 0)}</td><td>${bp ? fmt(bp.dps * 100, 0) : '—'}</td></tr>`; }).join('');
-    if (h.dot) rows += `<tr class="sub"><td>지속 피해 (화상·감전)</td><td></td><td></td><td></td><td></td><td>${fmt(h.dot * 100, 0)}</td><td>${fmt(b.dot * 100, 0)}</td></tr>`;
+    if (h.dot) rows += `<tr class="sub"><td>지속 피해 (화상·감전)</td><td></td><td></td><td></td><td></td><td></td><td>${fmt(h.dot * 100, 0)}</td><td>${fmt(b.dot * 100, 0)}</td></tr>`;
     const chips = Object.entries(h.up).sort((x, y) => y[1] - x[1]).map(([k, v]) => {
       const nm = k.replace('버프:dmgUp', '주는 피해 증가').replace('버프:atkUp', '공격력 증가').replace('버프:vuln', '받는 피해 증가(대상)').replace('버프:defEq', '방깎(대상)').replace('대상:', '대상 ').replace('자신:', '자신 ');
       return `<span class="chip">${esc(nm)} ${pct(v)}</span>`; }).join('');
@@ -543,18 +767,19 @@ function renderResults(){
     if (h.condMissing.length) w.push('조건 상태가 덱에서 걸리지 않아 발동하지 않은 효과: ' + h.condMissing.join(', '));
     if (h.notModeled.length) w.push('계산에 넣지 않은 효과 종류: ' + h.notModeled.join(', '));
     return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3>
-      <div class="scroll"><table class="t"><thead><tr><th>도술</th><th>강화·돌파</th><th>실제 쿨</th><th>분당 시전</th><th>대기 지연</th><th>사냥 %/초</th><th>보스 %/초</th></tr></thead><tbody>${rows}</tbody>
-      <tfoot><tr><td><b>합계</b></td><td></td><td></td><td></td><td></td><td><b>${fmt(h.total * 100, 0)}</b></td><td><b>${fmt(b.total * 100, 0)}</b></td></tr></tfoot></table></div>
+      <div class="scroll"><table class="t"><thead><tr><th>도술</th><th>강화·돌파</th><th>실제 쿨</th><th>사냥 타격</th><th>분당 시전</th><th>대기 지연</th><th>사냥 %/초</th><th>보스 %/초</th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td><b>합계</b></td><td></td><td></td><td></td><td></td><td></td><td><b>${fmt(h.total * 100, 0)}</b></td><td><b>${fmt(b.total * 100, 0)}</b></td></tr></tfoot></table></div>
+      <p class="hint">몹 평균 뭉침 ${pct(h.gather)} (몰이기 뒤 좁은 범위 도술이 얼마나 뭉친 몹을 때렸는지)</p>
       <p class="hint">치명타 반영 평균 배율 ×${fmt(h.critAvg, 3)} (치명타율 ${pct(critRate(num(S.me.critHit), curMon()), 2)}, 치명타 피해 +${fmt(num(S.me.critDmg) || 0, 2)}%)</p>
       ${chips ? `<h4>상태·버프 유지율 (사냥)</h4><div class="chips">${chips}</div>` : ''}
       ${w.map(x => `<p class="hint warn">${esc(x)}</p>`).join('')}`;
   }).join('') + (R.warn.length ? `<h4>데이터 확인 필요</h4>${R.warn.map(x => `<p class="hint">${esc(x)}</p>`).join('')}` : '') +
-    `<p class="hint">%/초는 공격력 대비 초당 피해입니다. 대기 지연은 쿨이 돌았는데 다른 도술 모션이나 순서 때문에 늦게 나간 평균 시간입니다. 우선순위는 게임의 스킬 사용 순서(위에서부터)이고, 도술 사이에 모션 외 여유 시간(공통규칙 castGap)을 둡니다. 지속 피해에는 치명타와 계열 피해 증가를 넣지 않았습니다. 피해 보정끼리는 공통규칙 damageBuckets의 가정대로 묶음 안에서 더하고 묶음끼리 곱합니다. 보스도 선택한 몬스터의 치명타 저항으로 계산합니다.</p>`;
+    `<p class="hint">%/초는 공격력 대비 초당 피해입니다. 사냥 타격은 몰이 마릿수 × 타격 범위(하늘의 심판 6돌 원 대비) × 뭉침 보정으로 잡은 시전당 평균 타격 수입니다. 대기 지연은 쿨이 돌았는데 다른 도술 모션이나 순서 때문에 늦게 나간 평균 시간입니다. 우선순위는 게임의 스킬 사용 순서(위에서부터)이고, 도술 사이에 모션 외 여유 시간(공통규칙 castGap)을 둡니다. 지속 피해에는 치명타와 계열 피해 증가를 넣지 않았습니다. 피해 보정끼리는 공통규칙 damageBuckets의 가정대로 묶음 안에서 더하고 묶음끼리 곱합니다. 보스도 선택한 몬스터의 치명타 저항으로 계산합니다.</p>`;
   $('#surv').innerHTML = ['A', 'B'].map(d => {
     const v = R[d].surv, h = R[d].hunt; if (!h.per.length) return '';
-    if (v.noHit) return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3><p class="hint warn">이 몬스터는 1회 피격이 아직 측정되지 않아 생존 판정을 할 수 없습니다.</p>`;
+    if (v.noHit) return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3><p class="hint warn">"이 사냥터 1회 피격" 칸에 직접 잰 값을 넣으면 생존 판정을 합니다.</p>`;
     return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3><dl class="dl">
-      <dt>1회 피격 (${esc(v.mon.name || '')})</dt><dd>${fmt(num(v.mon.hitDamage), 0)} → ${fmt(v.D, 0)}${v.shinDr ? ` (신식 −${pct(v.shinDr)})` : ''}${h.dr ? `, 뎀감 버프 평균 −${pct(h.dr, 1)}` : ''}${v.ownDr ? ` (실측값에 이미 든 피해 감소·일반 요귀 피해 감소 ${pct(v.ownDr, 2)}와 더해서 계산)` : ''}</dd>
+      <dt>1회 피격 (${esc(v.mon.name || '')})</dt><dd>${v.hrec && v.hrec.shin ? `${fmt(num(v.hrec.v), 0)} (${esc(v.hrec.shin)} 켜짐에서 잰 값) → 기본 ${fmt(v.hit0, 0)} → ` : `${fmt(v.hit0, 0)} (내가 잰 값) → `}${fmt(v.D, 0)}${v.shinDr ? ` (신식 −${pct(v.shinDr, 1)}${shinUp() < 1 ? ', 유지율 ' + pct(shinUp()) + ' 반영' : ''})` : ''}${h.dr ? `, 뎀감 버프 평균 −${pct(h.dr, 1)}` : ''}${v.ownDr ? ` (실측값에 이미 든 피해 감소·일반 요귀 피해 감소 ${pct(v.ownDr, 2)}와 더해서 계산)` : ''}</dd>
       <dt>회피율</dt><dd>${pct(v.eva.v, 2)} (${esc(v.eva.how)})</dd>
       <dt>근접 유효 마릿수</dt><dd>${fmt(v.nAtt, 2)}${Math.abs(v.ratio - 1) > 0.005 ? ` (화력비 ${fmt(v.ratio, 2)})` : ''}</dd>
       <dt>군중 제어로 막은 공격</dt><dd>${pct(h.cc, 1)}</dd>
@@ -566,9 +791,8 @@ function renderResults(){
   }).join('') + '<p class="hint">받는 피해 = 1회 피격 ÷ 공격 주기 × 근접 마릿수 × (1 − 회피율) × (1 − 군중 제어 비율). 공격 주기는 회피를 포함한 값입니다.</p>';
 }
 function renderMe(){
-  const groups = new Map();
-  for (const m of DB.monsters){ const g = ((m.power || m.grade || '') + ' ' + (m.area || '')).trim(); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(m); }
-  $('#monsel').innerHTML = [...groups].map(([g, arr]) => `<optgroup label="${esc(g)}">` + arr.map(m => `<option value="${esc(m.id)}" ${S.me.monster === m.id ? 'selected' : ''}>${esc(m.name)}${m.attribute ? ' · ' + esc(m.attribute) : ''}${num(m.hitDamage) !== null ? ' · 피격 ' + fmt(num(m.hitDamage), 0) : ''}</option>`).join('') + '</optgroup>').join('');
+  const cur = curMon().key;
+  $('#monsel').innerHTML = DB.zones.map(z => `<option value="${esc(z.key)}" ${z.key === cur ? 'selected' : ''}>${esc(z.key)}${hitRec(z.key) && num(hitRec(z.key).v) !== null ? ' · 내 피격 ' + fmt(num(hitRec(z.key).v), 0) : ''}</option>`).join('');
   for (const el of document.querySelectorAll('[data-k]')){ if (el.type === 'checkbox' || el.id === 'wstyle') continue; const v = S.me[el.dataset.k.split('.')[1]]; if (el.tagName === 'SELECT' && el.id === 'monsel') continue; el.value = v ?? ''; }
 }
 const ATTRS = ['인간', '요마', '요수', '요물', '원귀'];
@@ -577,7 +801,7 @@ function extraSummary(){
   $('#wextra-sum').textContent = on.length ? '(' + on.map(([k, v]) => `${k} ${fmt(num(v), 2)}%`).join(', ') + ')' : '(없음)';
 }
 // 게임의 도술 계열 12가지 (무기 옵션 추가 부여 순서)
-const STYLES = ['절명', '연타', '강타', '척살', '저격', '주술', '파멸', '강인', '기동', '기만', '헌신', '제압'];
+const STYLES = ['절명', '저격', '연타', '강타', '척살', '주술', '파멸', '강인', '기동', '기만', '헌신', '제압'];
 function weaponStyles(){
   const set = new Set([...STYLES, ...Object.values(DB.skills).map(s => s.style).filter(Boolean)]);
   for (const n of Object.keys(DB.shinsik || {})) set.add(n.replace(/\s*신식$/, ''));
@@ -588,8 +812,8 @@ function renderWeapon(){
   $('#wlegend').checked = !!S.me.weaponLegend;
   const ex = S.me.styleExtra || {};
   if (!$('#wextra-f').children.length) $('#wextra-f').innerHTML = weaponStyles().map(st => `<label class="fld">${esc(st)} 피해 증가 (%)<input type="number" step="any" data-x="${esc(st)}" value="${ex[st] ?? ''}"></label>`).join('');
-  extraSummary();
-  $('#wlegend-t').textContent = `전설 무기 (${S.me.weaponStyle || '계열'} 피해 증가 ${DB.rules.weaponStylePct ?? 10}%)`;
+  extraSummary(); if ($('#statlist').children.length) statDerived();
+  $('#wlegend-t').textContent = `전설 (${S.me.weaponStyle || '계열'} +${DB.rules.weaponStylePct ?? 10}%)`;
   const sel = S.me.weaponAttrs || [], max = DB.rules.weaponAttrSlots ?? 2, pctV = DB.rules.weaponAttrPct ?? 5;
   $('#wattr-h').textContent = `몬스터 속성 피해 증가 (${max}개 선택, 각 ${pctV}%)`;
   $('#wattr').innerHTML = ATTRS.map(a => { const on = sel.includes(a), dis = !on && sel.length >= max;
@@ -597,14 +821,292 @@ function renderWeapon(){
 }
 function renderAll(src){
   $('#dbinfo').textContent = `DB: ${src}${DB.syncedAt ? ' (' + DB.syncedAt + ')' : ''}, 도술 ${Object.keys(DB.skills).length}개`;
-  renderMe(); renderWeapon(); renderDecks(); renderResults();
+  renderStats(); renderMe(); renderWeapon(); renderDecks(); renderResults(); renderAoe();
 }
+
+/* ===== 내 캐릭터 스탯 (인게임 스탯 창 순서) =====
+   use:false 항목은 아직 계산에 쓰지 않고 기록만 한다. kind 'attr'은 무기 속성 선택에서, 'style'은 무기 계열·옵션 추가 부여에서 값이 나온다. */
+const ATTR_ORDER = ['인간', '요마', '요수', '요물', '원귀'];
+const STAT_SPEC = [
+  {g:'공격', rows:[
+    ['atk', '공격력', '', 1], ['accStat', '공격 정확도', '', 0], ['critHit', '치명타 적중', '', 1], ['critDmg', '치명타 피해 증가', '%', 1],
+    ['dmgUp', '피해 증가', '%', 1], ['bossDmg', '보스 피해 증가', '%', 1], ['pen', '관통률', '%', 0], ['basicDmg', '기본 공격 피해 증가', '%', 0],
+    ['skillDmg', '도술 공격 피해 증가', '%', 1], ['blockIgnore', '(적의) 도술 막기량 무시', '%', 0], ['normalDmg', '일반 요귀 피해 증가', '%', 1],
+    ['pvpDmg', 'PvP 피해 증가', '%', 0], ['pvpAtk', 'PvP 공격력', '', 0], ['pvpAcc', 'PvP 공격 정확도', '', 0],
+    ...ATTR_ORDER.map(a => ['attr:' + a, a + '속성 피해 증가', '%', 1, 'attr']),
+    ...['절명', '저격', '연타', '강타', '척살', '주술', '파멸', '강인', '기동', '기만', '헌신', '제압'].map(st => ['style:' + st, st + ' 피해 증가', '%', 1, 'style'])]},
+  {g:'방어', rows:[
+    ['def', '방어력', '', 0], ['evaStat', '기본 공격 회피', '', 1], ['block', '도술 막기', '', 0], ['penRes', '관통률 저항', '%', 0],
+    ['critRes', '치명타 저항', '', 0], ['critDmgRes', '치명타 피해 감소', '%', 0], ['blockAmt', '도술 막기량 증가', '%', 0],
+    ['dr', '피해 감소', '%', 1], ['basicDr', '기본 공격 피해 감소', '%', 1], ['skillDr', '도술 공격 피해 감소', '%', 0],
+    ['normalDr', '일반 요귀 피해 감소', '%', 1], ['bossDr', '보스 피해 감소', '%', 0], ['pvpDr', 'PvP 피해 감소', '%', 0],
+    ['pvpDef', 'PvP 방어력', '', 0], ['pvpEva', 'PvP 기본 공격 회피', '', 0], ['pvpBlock', 'PvP 도술 막기', '', 0]]},
+  {g:'체력', rows:[
+    ['hp', '체력', '', 1], ['regenTick', '체력 자연 회복', '', 1], ['ccRes', '상태 이상 시간 감소', '%', 0], ['ms', '이동 속도 증가', '%', 0],
+    ['mountMs', '탈것 이동 속도 증가', '%', 0], ['deploy', '전개 속도 증가', '%', 0], ['potCap', '체력 물약 소지 제한', '', 0],
+    ['healEff', '회복 효과 증가 (스탯 창 밖)', '%', 1]]}
+];
+const STAT_SUM = [['atk', '공격력', ''], ['critHit', '치명타 적중', ''], ['critDmg', '치명타 피해', '%'], ['evaStat', '기본 공격 회피', ''], ['dr', '피해 감소', '%'], ['hp', '체력', ''], ['regenTick', '자연 회복', '']];
+function styleTotal(st){ return (S.me.weaponLegend && S.me.weaponStyle === st ? (DB.rules.weaponStylePct ?? 10) : 0) + (num((S.me.styleExtra || {})[st]) || 0); }
+function attrTotal(a){ return (S.me.weaponAttrs || []).includes(a) ? (DB.rules.weaponAttrPct ?? 5) : 0; }
+function renderStats(){
+  const box = $('#statlist');
+  if (!box.children.length) box.innerHTML = STAT_SPEC.map(gr => `<div class="sgroup"><h4>${gr.g}</h4>` + gr.rows.map(([k, l, u, use, kind]) => {
+    const attr = kind === 'attr', sty = kind === 'style', key = k.split(':')[1];
+    const inp = attr ? `<input type="text" readonly tabindex="-1" data-sa="${esc(key)}" title="무기 칸의 속성 선택으로 정해집니다">`
+      : sty ? `<input type="number" step="any" inputmode="decimal" data-sx="${esc(key)}" aria-label="${esc(l)}">`
+      : `<input type="number" step="any" inputmode="decimal" data-k="me.${k}" aria-label="${esc(l)}">`;
+    return `<label class="srow${use ? '' : ' off'}${attr || sty ? ' sub' : ''}"><span>${esc(l)}</span>${inp}<span class="u">${u}</span></label>`;
+  }).join('') + '</div>').join('');
+  statDerived(); statSummary();
+}
+function statDerived(){
+  for (const el of document.querySelectorAll('[data-sa]')) el.value = fmt(attrTotal(el.dataset.sa), 2);
+  for (const el of document.querySelectorAll('[data-sx]')) if (document.activeElement !== el){ const v = styleTotal(el.dataset.sx); el.value = v ? v : 0; }
+}
+function statSummary(){
+  $('#statsum').innerHTML = STAT_SUM.map(([k, l, u]) => `<span>${l}<b>${num(S.me[k]) === null ? '—' : fmt(num(S.me[k]), 2) + u}</b></span>`).join('');
+}
+(function themeSync(){
+  const ap = () => { let t = null; try { t = localStorage.getItem('shell-theme'); } catch(e){}
+    if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+  ap(); window.addEventListener('storage', e => { if (e.key === 'shell-theme') ap(); });
+})();
+
+/* ===== 화면 측정 =====
+   getDisplayMedia로 게임 창을 받아 지정한 영역만 읽는다. 좌표는 영상 크기에 대한 비율(0~1)로 저장해 창 크기가 바뀌어도 쓴다.
+   - 체력바: 초록색이 칠해진 오른쪽 끝 위치 → 체력 비율 × 총체력
+   - 신식 버프: 효과 창에서 버프 아이콘을 찾는다(기준 아이콘과 가장 비슷한 자리의 차이). 측정 뒤 두 무리로 나눠 켜짐/꺼짐을 가른다.
+   - 스킬 아이콘: 시전하면 아이콘이 하얗게 번쩍이는 것을 센다(밝기 240 넘는 순간, 그 도술 쿨의 60% 안 중복 제외). */
+const CAP = {stream:null, video:null, step:'idle', queue:[], drag:null, rec:null, view:{s:1}};
+const capCfg = () => (S.me.capture = S.me.capture || {});
+const capOff = document.createElement('canvas'), capOctx = capOff.getContext('2d', {willReadFrequently:true});
+function capSetBtns(){
+  const on = !!CAP.stream, busy = CAP.step === 'recording';
+  document.querySelector('[data-act="capSetup"]').disabled = !on || busy;
+  document.querySelector('[data-act="capRecord"]').disabled = !on || busy || !capCfg().hp;
+  document.querySelector('[data-act="capStop"]').disabled = !on;
+  $('#capStartBtn').disabled = on;
+}
+const capMsg = t => { $('#capmsg').textContent = t; };
+async function capStart(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){ capMsg('이 브라우저는 화면 공유를 지원하지 않습니다. PC의 크롬이나 엣지에서 열어 주세요.'); return; }
+  try { CAP.stream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:15}, audio:false}); }
+  catch(e){ capMsg(window.self !== window.top ? '작전판 안에서는 화면 공유가 막혀 있을 수 있습니다. hunt.html을 새 탭으로 열어 다시 시도해 주세요.' : '화면을 고르지 않았습니다.'); return; }
+  const v = CAP.video = document.createElement('video'); v.srcObject = CAP.stream; v.muted = true; v.playsInline = true; await v.play();
+  CAP.stream.getVideoTracks()[0].addEventListener('ended', capStop);
+  $('#capview').style.display = 'block'; capSetBtns();
+  CAP.timer = setInterval(capPaint, 100);
+  const c = capCfg();
+  if (c.hp && c.buffArea && c.buffTpl) { CAP.step = 'ready'; capMsg('저장된 영역으로 바로 측정할 수 있습니다. 영역이 어긋나 보이면 "영역 다시 지정"을 누르세요.'); }
+  else capSetupBegin();
+  capSetBtns();
+}
+function capStop(){
+  if (CAP.stream) CAP.stream.getTracks().forEach(t => t.stop());
+  clearInterval(CAP.timer); clearInterval(CAP.recT);
+  CAP.stream = null; CAP.video = null; CAP.step = 'idle';
+  $('#capview').style.display = 'none'; $('#capstepbtns').hidden = true; capSetBtns();
+  if (!CAP.rec) capMsg('화면 공유를 끝냈습니다.');
+}
+function capDeckSkills(){ return S.decks[$('#capDeck').value].slots.filter(x => x.id && DB.skills[x.id]).map(x => x.id); }
+function capSetupBegin(){
+  CAP.queue = capDeckSkills(); capCfg().skills = {};
+  CAP.step = 'hp'; $('#capstepbtns').hidden = true;
+  capMsg('1/3 · 내 체력바(초록 막대) 전체를 드래그로 감싸 주세요. 체력이 가득 찬 상태면 가장 정확합니다.');
+}
+function capNextStep(){
+  const c = capCfg();
+  if (CAP.step === 'hp'){ CAP.step = 'buffArea'; capMsg('2/3 · 효과 창에서 신식 버프(격노 등)가 나타나는 세로 줄 전체를 드래그로 감싸 주세요. 버프 순서가 바뀌어도 찾을 수 있게 넉넉히 잡습니다.'); return; }
+  if (CAP.step === 'buffArea'){ CAP.step = 'buffIcon'; capMsg('2/3 · 이제 그 안에서 신식 버프 아이콘 하나만 작게 드래그해 주세요. 버프가 켜져 있을 때 지정해야 합니다.'); return; }
+  if (CAP.step === 'buffIcon' || CAP.step === 'skills'){
+    if (CAP.queue.length){ CAP.step = 'skills'; $('#capstepbtns').hidden = false; capMsg(`3/3 · 스킬바에서 "${DB.skills[CAP.queue[0]].name}" 아이콘 가운데를 눌러 주세요. (남은 ${CAP.queue.length}개)`); return; }
+    CAP.step = 'ready'; $('#capstepbtns').hidden = true; save(); capSetBtns();
+    capMsg('영역 지정이 끝났습니다. 평소처럼 사냥을 시작하고 "측정 시작"을 누르세요.');
+  }
+}
+function capPaint(){
+  const v = CAP.video, cv = $('#capview'); if (!v || !v.videoWidth) return;
+  const W = v.videoWidth, H = v.videoHeight, cw = Math.min(960, cv.clientWidth || 960);
+  if (cv.width !== cw){ cv.width = cw; cv.height = Math.round(cw * H / W); }
+  const g = cv.getContext('2d'), s = cv.width / W; CAP.view.s = s;
+  g.drawImage(CAP.frozen || v, 0, 0, cv.width, cv.height);
+  const c = capCfg(), box = (r, col) => { if (!r) return; g.strokeStyle = col; g.lineWidth = 2; g.strokeRect(r[0] * cv.width, r[1] * cv.height, r[2] * cv.width, r[3] * cv.height); };
+  box(c.hp, '#4CC07E'); box(c.buffArea, '#E9C75E'); box(c.buffIcon, '#E8793A');
+  for (const [id, p] of Object.entries(c.skills || {})){ g.fillStyle = '#3D8BE0'; g.beginPath(); g.arc(p[0] * cv.width, p[1] * cv.height, 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = '11px sans-serif'; g.fillText((DB.skills[id] || {}).name || id, p[0] * cv.width + 8, p[1] * cv.height + 4); }
+  if (CAP.drag && CAP.drag.b) box(CAP.drag.b, '#fff');
+  if (CAP.step === 'aoe'){ g.fillStyle = 'rgba(28,116,105,.9)'; g.fillRect(8, 8, 190, 24); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.fillText('멈춘 화면: 범위를 드래그', 16, 25); }
+  if (CAP.step === 'recording'){ g.fillStyle = 'rgba(194,51,42,.85)'; g.fillRect(8, 8, 150, 24); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.fillText(`측정 중 ${Math.max(0, Math.ceil(60 - (performance.now() - CAP.rec.t0) / 1000))}초`, 16, 25); }
+}
+const capPt = e => { const r = $('#capview').getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+function capGrab(rect){
+  const v = CAP.video, W = v.videoWidth, H = v.videoHeight;
+  const x = Math.round(rect[0] * W), y = Math.round(rect[1] * H), w = Math.max(1, Math.round(rect[2] * W)), h = Math.max(1, Math.round(rect[3] * H));
+  capOff.width = w; capOff.height = h; capOctx.drawImage(v, x, y, w, h, 0, 0, w, h);
+  return capOctx.getImageData(0, 0, w, h);
+}
+// 회색조로 줄이기 (k배 축소, 평균)
+function capGray(img, k){
+  const w = Math.max(1, Math.floor(img.width / k)), h = Math.max(1, Math.floor(img.height / k)), d = img.data, out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++){ let a = 0, n = 0;
+    for (let yy = 0; yy < k; yy++) for (let xx = 0; xx < k; xx++){ const i = ((y * k + yy) * img.width + x * k + xx) * 4; a += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]; n++; }
+    out[y * w + x] = a / n; }
+  return {w, h, px:out};
+}
+function capHpFill(img){
+  const {width:w, height:h, data:d} = img; let last = -1;
+  for (let x = 0; x < w; x++){ let g = 0;
+    for (let y = 0; y < h; y++){ const i = (y * w + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2]; if (gg > 110 && gg > r + 25 && gg > b + 25) g++; }
+    if (g >= Math.max(1, h * 0.2)) last = x; }
+  return last < 0 ? 0 : (last + 1) / w;
+}
+function capBuffScore(area, tpl){
+  // 기준 아이콘과 가장 잘 맞는 자리의 평균 밝기 차이 (작을수록 켜짐)
+  const k = tpl.k, A = capGray(area, k); let best = 1e9;
+  for (let oy = 0; oy + tpl.h <= A.h; oy++) for (let ox = 0; ox + tpl.w <= A.w; ox++){
+    let s = 0; for (let y = 0; y < tpl.h; y++){ const ro = (oy + y) * A.w + ox, rt = y * tpl.w; for (let x = 0; x < tpl.w; x++) s += Math.abs(A.px[ro + x] - tpl.px[rt + x]); if (s >= best * tpl.w * tpl.h) break; }
+    s /= tpl.w * tpl.h; if (s < best) best = s; }
+  return best;
+}
+function capBright(p){
+  const v = CAP.video, W = v.videoWidth, rad = Math.max(4, Math.round(W * 0.008));
+  const img = capGrab([p[0] - rad / W, p[1] - rad / v.videoHeight, 2 * rad / W, 2 * rad / v.videoHeight]);
+  let a = 0; for (let i = 0; i < img.data.length; i += 4) a += Math.max(img.data[i], img.data[i + 1], img.data[i + 2]);
+  return a / (img.data.length / 4);
+}
+function capRecord(){
+  const c = capCfg(); if (!c.hp){ capMsg('체력바 영역을 먼저 지정해 주세요.'); return; }
+  CAP.step = 'recording'; capSetBtns(); $('#capres').innerHTML = '';
+  CAP.rec = {t0:performance.now(), deck:$('#capDeck').value, hp:[], buff:[], sk:Object.fromEntries(Object.keys(c.skills || {}).map(id => [id, []]))};
+  capMsg('측정 중입니다. 평소처럼 사냥하세요. 60초 뒤 자동으로 끝납니다.');
+  CAP.recT = setInterval(() => {
+    const t = (performance.now() - CAP.rec.t0) / 1000, R = CAP.rec;
+    if (!CAP.video || t >= 60){ clearInterval(CAP.recT); capFinish(); return; }
+    R.hp.push([t, capHpFill(capGrab(c.hp))]);
+    if (c.buffArea && c.buffTpl) R.buff.push(capBuffScore(capGrab(c.buffArea), c.buffTpl));
+    for (const [id, p] of Object.entries(c.skills || {})) R.sk[id].push([t, capBright(p)]);
+  }, 200);
+}
+function renderAoe(){
+  const ids = [...new Set(['A', 'B'].flatMap(d => S.decks[d].slots.map(x => x.id)).filter(id => id && DB.skills[id] && num(DB.skills[id].hits)))];
+  const sel = $('#aoeTarget'), keep = sel.value;
+  sel.innerHTML = '<option value="__ref">기준: 하늘의 심판 6돌 원</option>' + ids.map(id => `<option value="${id}">${esc(DB.skills[id].name)}</option>`).join('');
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  const my = S.me.aoe || {};
+  $('#aoesum').textContent = S.me.aoeRef ? `(기준 원 잡힘, 내가 잰 도술 ${Object.keys(my).length}개)` : '(기준 원 없음)';
+  $('#aoelist').innerHTML = ids.length ? `<div class="scroll"><table class="t"><thead><tr><th>도술</th><th>DB 값</th><th>내가 잰 값</th><th></th></tr></thead><tbody>` + ids.map(id => {
+    const db = num(DB.skills[id].aoeShare), mv = num(my[id]);
+    return `<tr><td>${esc(DB.skills[id].name)}</td><td>${db === null ? '— (100%로 계산)' : db + '%'}</td><td>${mv === null ? '—' : mv + '%'}</td><td>${mv === null ? '' : `<button type="button" class="btn small" data-act="aoeDel" data-id="${id}">지우기</button>`}</td></tr>`;
+  }).join('') + '</tbody></table></div>' : '';
+}
+function capOtsu(vals){
+  const xs = vals.slice().sort((a, b) => a - b); if (xs.length < 4) return null;
+  let best = -1, th = null;
+  for (let i = 1; i < xs.length; i++){ const a = xs.slice(0, i), b = xs.slice(i), ma = a.reduce((p, q) => p + q, 0) / a.length, mb = b.reduce((p, q) => p + q, 0) / b.length, v = a.length * b.length * (ma - mb) ** 2; if (v > best){ best = v; th = (xs[i - 1] + xs[i]) / 2; } }
+  return {th, gap:xs[xs.length - 1] - xs[0]};
+}
+function capFinish(){
+  const R = CAP.rec, c = capCfg(), hpMax = num(S.me.hp) || 0;
+  CAP.step = CAP.stream ? 'ready' : 'idle'; capSetBtns();
+  const T = R.hp.length ? R.hp[R.hp.length - 1][0] - R.hp[0][0] : 0;
+  // 체력: 3점 중앙값으로 다듬고 증감을 나눠 더한다(막대 한 칸보다 작은 흔들림은 무시)
+  const f = R.hp.map(x => x[1]), sm = f.map((_, i) => { const w = f.slice(Math.max(0, i - 1), i + 2).sort((a, b) => a - b); return w[Math.floor(w.length / 2)]; });
+  // 체력바는 맞고 회복되는 것이 겹치면 순간 변화가 상쇄되어 보이므로, 받는 피해는 '들어온 회복 − 가득 찬 동안 버려진 회복 − 체력 변화'로 구한다.
+  // 들어온 회복 = 자연 회복(스탯) + 측정한 회복 도술 시전 수 × 1회 회복량 (스킬을 지정하지 않았으면 시뮬 값)
+  let fullT = 0; for (let i = 1; i < sm.length; i++) if (sm[i] >= 0.993) fullT += R.hp[i][0] - R.hp[i - 1][0];
+  const netHp = sm.length ? (sm[sm.length - 1] - sm[0]) * hpMax : 0;
+  const regen = (num(S.me.regenTick) || 0) / DB.rules.regenInterval;
+  // 신식 유지율
+  let uptime = null, note = '';
+  if (R.buff.length){ const o = capOtsu(R.buff);
+    if (o && o.gap > 25) uptime = R.buff.filter(v => v <= o.th).length / R.buff.length;
+    else { uptime = (R.buff.reduce((a, b) => a + b, 0) / R.buff.length) < 30 ? 1 : 0; note = '측정 내내 상태가 바뀌지 않아 한쪽으로만 판정했습니다.'; } }
+  // 스킬 시전
+  const casts = {};
+  for (const [id, arr] of Object.entries(R.sk)){
+    const sl = S.decks[R.deck].slots.find(x => x.id === id), r = sl ? resolve(sl, false) : null, gapMin = Math.max(1.5, 0.6 * (r ? r.cd : 5));  // 쿨의 60% 안에서 다시 번쩍이면 같은 시전
+    let n = 0, lastT = -99, prev = 0; for (const [t, b] of arr){ if (b >= 240 && prev < 240 && t - lastT > gapMin){ n++; lastT = t; } prev = b; } casts[id] = n; }
+  const ctx0 = ctxNow(), healEff = 1 + (ctx0.healEff || 0) / 100;
+  let skillHeal = 0, healSkillsMissing = false;
+  for (const sl of S.decks[R.deck].slots){ if (!sl.id) continue; const r = resolve(sl, false); if (!r) continue; const Hh = r.heal;
+    if (!(Hh.atk || Hh.pct || Hh.flat)) continue;
+    const per = (ctx0.atk * (Hh.atk || 0) / 100 + ctx0.hp * (Hh.pct || 0) / 100 + (Hh.flat || 0)) * Hh.mult * healEff * Hh.ticks;
+    if (casts[sl.id] !== undefined) skillHeal += casts[sl.id] * per; else healSkillsMissing = true; }
+  // 근접 유효 마릿수: 잰 받는 피해 ÷ 몹 한 마리가 주는 초당 피해
+  const d = R.deck, H = {A:simulate(S.decks.A, Math.max(1, Math.round(num(S.me.pull) || 10)), ctxNow(), false), B:simulate(S.decks.B, Math.max(1, Math.round(num(S.me.pull) || 10)), ctxNow(), false)};
+  const simHeal = H[R.deck].hps + H[R.deck].sps;
+  const healIn = regen * T + (healSkillsMissing ? simHeal * T : skillHeal);
+  const wasted = T ? healIn / T * fullT : 0;
+  const dtps = T ? Math.max(0, (healIn - wasted - netHp) / T) : 0, hps = T ? (healIn - wasted) / T : 0;
+  const savedUp = S.me.shinUptime; if (uptime !== null) S.me.shinUptime = uptime * 100;
+  const sv = survival(d, H, S.decks[d]); S.me.shinUptime = savedUp;
+  const nAtt = (!sv.noHit && sv.perMob > 0) ? dtps / sv.perMob : null;
+  CAP.result = {deck:d, uptime, nAtt};
+  const simPer = new Map(H[d].per.map(p => [p.r.id, p.cpm]));
+  const rows = Object.entries(casts).map(([id, n]) => `<tr><td>${esc(DB.skills[id].name)}</td><td>${fmt(n / T * 60, 1)}</td><td>${simPer.has(id) ? fmt(simPer.get(id), 1) : '—'}</td></tr>`).join('');
+  $('#capres').innerHTML = `<h4>측정 결과 (${fmt(T, 0)}초, ${esc(S.decks[d].name)})</h4><dl class="dl">
+    <dt>받는 피해</dt><dd>${fmt(dtps, 0)}/초</dd>
+    <dt>들어온 회복 (가득 찬 동안 버려진 것 제외)</dt><dd>${fmt(hps, 0)}/초${fullT > 1 ? ` · 가득 찬 시간 ${fmt(fullT, 0)}초` : ''}${healSkillsMissing ? ' · 회복 도술 아이콘을 지정하지 않아 시뮬 시전 수로 계산' : ''}</dd>
+    <dt>체력 변화</dt><dd>${netHp >= 0 ? '+' : '−'}${fmt(Math.abs(netHp), 0)}</dd>
+    <dt>신식 효과 유지율</dt><dd>${uptime === null ? '신식 영역 미지정' : pct(uptime)}${note ? ' · ' + note : ''}</dd>
+    <dt>근접 유효 마릿수</dt><dd>${nAtt === null ? (sv.noHit ? '이 사냥터 1회 피격을 먼저 넣어 주세요' : '—') : fmt(nAtt, 2) + ` (몹 한 마리 ${fmt(sv.perMob, 0)}/초 기준)`}</dd>
+  </dl>
+  ${rows ? `<div class="scroll"><table class="t"><thead><tr><th>도술</th><th>분당 시전 (측정)</th><th>분당 시전 (시뮬)</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}
+  <div class="dhead" style="margin-top:8px">
+    <button type="button" class="btn small" data-act="capApplyUp" ${uptime === null ? 'disabled' : ''}>신식 유지율 적용</button>
+    <button type="button" class="btn small" data-act="capApplyN" ${nAtt === null ? 'disabled' : ''}>근접 유효 마릿수 적용</button>
+  </div>
+  <p class="hint">받는 피해 = (들어온 회복 − 버려진 회복 − 체력 변화) ÷ 시간입니다. 체력바는 맞는 것과 회복이 겹치면 움직임이 상쇄되어, 막대 움직임을 그대로 더하면 실제보다 20% 정도 적게 나오기 때문입니다. 근접 유효 마릿수는 신식 유지율을 이번 측정값으로 넣고 계산했습니다. 측정 때마다 결과가 조금씩 다르니 두세 번 재서 비슷한 값이면 적용하세요.</p>`;
+  capMsg('측정이 끝났습니다.');
+}
+const ctxNow = () => ({atk:num(S.me.atk) || 0, hp:num(S.me.hp) || 0, healEff:num(S.me.healEff) || 0, critHit:num(S.me.critHit), critDmg:num(S.me.critDmg) || 0, mon:curMon()});
+(function capBind(){
+  const cv = $('#capview');
+  cv.addEventListener('pointerdown', e => {
+    if (!['hp', 'buffArea', 'buffIcon', 'skills', 'aoe'].includes(CAP.step)) return;
+    const p = capPt(e);
+    if (CAP.step === 'skills'){ const id = CAP.queue.shift(); capCfg().skills[id] = p; capNextStep(); return; }
+    CAP.drag = {a:p, b:null}; cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener('pointermove', e => { if (!CAP.drag) return; const a = CAP.drag.a, p = capPt(e); CAP.drag.b = [Math.min(a[0], p[0]), Math.min(a[1], p[1]), Math.abs(p[0] - a[0]), Math.abs(p[1] - a[1])]; });
+  cv.addEventListener('pointerup', () => {
+    const d = CAP.drag; CAP.drag = null; if (!d || !d.b || d.b[2] < 0.005 || d.b[3] < 0.003) return;
+    if (CAP.step === 'aoe'){
+      const t = $('#aoeTarget').value, area = ($('#aoeShape').value === 'circle' ? Math.PI / 4 : 1) * d.b[2] * d.b[3];
+      if (t === '__ref'){ S.me.aoeRef = {area, box:d.b}; toast('기준 원을 잡았습니다. 이제 도술을 골라 범위를 감싸세요.'); const o = [...$('#aoeTarget').options][1]; if (o) $('#aoeTarget').value = o.value; }
+      else if (!S.me.aoeRef){ toast('먼저 하늘의 심판 6돌 원을 기준으로 잡아 주세요.'); return; }
+      else { const v = Math.round(area / S.me.aoeRef.area * 100); (S.me.aoe = S.me.aoe || {})[t] = v; toast(`${DB.skills[t].name}: 기준 원의 ${v}%`); }
+      save(); renderAoe(); renderResults(); return;
+    }
+    const c = capCfg();
+    if (CAP.step === 'hp') c.hp = d.b;
+    else if (CAP.step === 'buffArea') c.buffArea = d.b;
+    else if (CAP.step === 'buffIcon'){
+      c.buffIcon = d.b; const img = capGrab(d.b), k = Math.max(1, Math.round(img.width / 16)), g = capGray(img, k);
+      c.buffTpl = {k, w:g.w, h:g.h, px:Array.from(g.px, v => Math.round(v))};
+    }
+    capNextStep();
+  });
+})();
 
 /* ===== 입력 ===== */
 let calcT = 0;
 const recalc = () => { save(); clearTimeout(calcT); calcT = setTimeout(renderResults, 150); };
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.dataset.zh){
+    const k = curMon().key, v = num($('#zonehit').value); S.me.hits = S.me.hits || {};
+    if (v === null) delete S.me.hits[k]; else S.me.hits[k] = {v, shin:$('#zonehitshin').value};
+    const opt = [...$('#monsel').options].find(o => o.value === k);
+    if (opt) opt.textContent = k + (v !== null ? ' · 내 피격 ' + fmt(v, 0) : '');
+    recalc(); return;
+  }
+  if (el.dataset.sx){
+    const st = el.dataset.sx, base = S.me.weaponLegend && S.me.weaponStyle === st ? (DB.rules.weaponStylePct ?? 10) : 0;
+    (S.me.styleExtra = S.me.styleExtra || {})[st] = Math.max(0, (num(el.value) || 0) - base);
+    const xi = document.querySelector(`[data-x="${st}"]`); if (xi) xi.value = S.me.styleExtra[st] || '';
+    extraSummary(); recalc(); return;
+  }
   if (el.dataset.x){ (S.me.styleExtra = S.me.styleExtra || {})[el.dataset.x] = num(el.value); extraSummary(); recalc(); return; }
   if (el.dataset.wattr){
     const a = el.dataset.wattr, sel = S.me.weaponAttrs = (S.me.weaponAttrs || []).filter(x => x !== a);
@@ -624,11 +1126,23 @@ document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const a = b.dataset.act;
   if (a === 'reloadDb'){ loadDb(true); return; }
+  if (a === 'capStart'){ capStart(); return; }
+  if (a === 'aoeGrab'){ if (!CAP.video){ toast('먼저 "게임 화면 선택"으로 화면을 공유해 주세요.'); return; } const v = CAP.video, f = document.createElement('canvas'); f.width = v.videoWidth; f.height = v.videoHeight; f.getContext('2d').drawImage(v, 0, 0); CAP.frozen = f; CAP.step = 'aoe'; capMsg('멈춘 화면입니다. 잴 대상과 모양을 고르고 범위를 드래그로 감싸세요.'); return; }
+  if (a === 'aoeLive'){ CAP.frozen = null; if (CAP.stream) CAP.step = capCfg().hp ? 'ready' : CAP.step; capMsg('실시간 화면으로 돌아왔습니다.'); return; }
+  if (a === 'aoeDel'){ delete (S.me.aoe || {})[b.dataset.id]; save(); renderAoe(); renderResults(); return; }
+  if (a === 'capStop'){ capStop(); return; }
+  if (a === 'capSetup'){ capSetupBegin(); return; }
+  if (a === 'capRecord'){ capRecord(); return; }
+  if (a === 'capSkip'){ CAP.queue.shift(); capNextStep(); return; }
+  if (a === 'capApplyUp' && CAP.result && CAP.result.uptime !== null){ S.me.shinUptime = Math.round(CAP.result.uptime * 1000) / 10; save(); renderMe(); renderResults(); toast('신식 효과 유지율을 적용했습니다.'); return; }
+  if (a === 'capApplyN' && CAP.result && CAP.result.nAtt !== null){ S.me.nAtt = Math.round(CAP.result.nAtt * 100) / 100; S.me.refDeck = CAP.result.deck; save(); renderMe(); renderResults(); toast('근접 유효 마릿수를 적용했습니다.'); return; }
+  if (a === 'login'){ fb.auth().signInWithPopup(new fb.auth.GoogleAuthProvider()).catch(e => toast('로그인하지 못했습니다: ' + (e.code || e.message))); return; }
+  if (a === 'logout'){ fb.auth().signOut(); return; }
   const dk = S.decks[b.dataset.d];
   if (a === 'up' || a === 'down'){
     const i = +b.dataset.i, j = a === 'up' ? i - 1 : i + 1;
     [dk.slots[i], dk.slots[j]] = [dk.slots[j], dk.slots[i]];
-    save(); renderDecks(); renderResults();
+    save(); renderDecks(); renderResults(); renderAoe();
     const nb = document.querySelector(`[data-act="${a}"][data-d="${b.dataset.d}"][data-i="${j}"]`); if (nb && !nb.disabled) nb.focus();
   } else if (a === 'copy'){
     const to = b.dataset.d === 'A' ? 'B' : 'A';
@@ -639,6 +1153,7 @@ document.addEventListener('click', e => {
 
 if (window.self !== window.top) document.documentElement.classList.add('embedded');
 loadDb(false);
+initCloud();
 })();
 </script>
 </body>
