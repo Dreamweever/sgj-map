@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>사냥 세팅</title>
+<!--
+  사냥 세팅 v0.4 (도깨비의 세계)
+  - 도술 DB는 Firebase /gamedb (구글 시트 → FirebaseSync.gs)에서 받고, 못 받으면 이 파일에 내장된 스냅샷을 씁니다.
+  - 덱 A·B에 쓰는 도술을 스킬 배열 순서대로 넣으면, 그 순서를 오토 우선순위로 보고 300초 타임라인을 돌립니다.
+  - 내 설정(덱, 캐릭터 값)은 이 브라우저에만 저장됩니다.
+
+  계산 규칙 (값은 DB 공통규칙 탭)
+  - 쿨: 기본 쿨 × (1 − 1.5% × 돌파). 궁극기·돌파 유형 '없음'은 그대로.
+  - 피해: 강화 구간 계수 × (1 + 3% × 돌파, 돌파 유형 '피해량'만) × (1 + 6돌 피해 증가, 6돌 이상)
+          × 타격 인원 보정 × (1 + 주는 피해 합)(1 + 공격력 증가 합)(1 + 받는 피해 증가 합 + 방깎 환산 합)
+  - 강화 구간 사이 계수는 공통 강화 곡선(1강 1, 29강 1.368, 39강 1.530, 49강 1.711, 50강 1.731)으로 보간.
+  - 효과 수치의 강화 구간 사이 값은 '수치 구간' 탭 값을 쓰고, 빈 구간은 공통 성장 곡선(29강 52%, 39강 74%, 49강 97%)으로 추정.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@500;700&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+  color-scheme:light;
+  --bg:#D5DCD9;--surface:#ECF0EE;--surface-2:#E0E7E4;--ink:#16252A;--muted:#536569;--line:#B6C3C0;--btn:#DDE4E1;--btn-ink:#16252A;--focus:#1C7469;
+  --danger:#C2332A;--good:#2E8B57;--gold:#E9C75E;--deck-a:#3D8BE0;--deck-b:#E8793A;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --bg:#101B1E;--surface:#172529;--surface-2:#1E2F34;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--btn:#213338;--btn-ink:#E2EBE9;--focus:#5CC2B4;--danger:#E0473C;--good:#4CC07E;--gold:#F0D06A}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --bg:#101B1E;--surface:#172529;--surface-2:#1E2F34;--ink:#E2EBE9;--muted:#8C9FA2;--line:#2B3E44;--btn:#213338;--btn-ink:#E2EBE9;--focus:#5CC2B4;--danger:#E0473C;--good:#4CC07E;--gold:#F0D06A}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.wrap{max-width:1280px;margin:0 auto;padding:12px 14px 40px}
+.top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;padding:4px 0 12px}
+h1{font-family:Hahmlet,serif;font-weight:700;font-size:1.4rem;margin:0}
+.embedded h1{display:none}
+.meta{color:var(--muted);font-size:.82rem}
+.top .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px;margin-bottom:10px}
+.vcard{background:var(--surface);border-radius:14px;padding:12px 16px 14px;border-left:8px solid var(--deck)}
+.vcard[data-deck="A"],.deckcol[data-deck="A"]{--deck:var(--deck-a)}
+.vcard[data-deck="B"],.deckcol[data-deck="B"]{--deck:var(--deck-b)}
+.vhead{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.vname{font-family:Hahmlet,serif;font-weight:700}
+.vgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}
+.vgrid div{font-size:.78rem;color:var(--muted)}
+.vgrid b{display:block;font-size:1.35rem;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.vgrid b.good{color:var(--good)} .vgrid b.bad{color:var(--danger)}
+.vline{font-family:Hahmlet,serif;font-weight:700;margin-top:8px}
+.vwarn{color:var(--danger);font-size:.84rem;font-weight:600;margin:4px 0 0}
+section.card{background:var(--surface);border-radius:14px;padding:12px 14px 14px;margin-bottom:10px}
+h2{font-family:Hahmlet,serif;font-size:1rem;font-weight:700;margin:0 0 8px}
+h3{font-family:Hahmlet,serif;font-size:.95rem;margin:14px 0 4px;display:flex;align-items:center;gap:8px}
+h3::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--deck)}
+h4{font-size:.84rem;font-weight:600;margin:12px 0 4px;color:var(--muted)}
+.hint{font-size:.8rem;color:var(--muted);margin:6px 0 0}
+.warn{color:var(--danger)}
+.flds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px 10px}
+.fld{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--muted);min-width:0}
+input,select{font:inherit;font-size:.9rem;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px;min-width:0;font-variant-numeric:tabular-nums}
+.btn{font:inherit;font-size:.86rem;border:1px solid var(--line);background:var(--btn);color:var(--btn-ink);border-radius:10px;padding:6px 12px;min-height:38px;cursor:pointer}
+.btn.small{min-height:30px;padding:2px 8px;font-size:.8rem}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.decks{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:10px}
+.deckcol{background:var(--surface);border-radius:14px;padding:12px 14px;border-top:6px solid var(--deck)}
+.dhead{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.dhead input[type=text]{width:9em;font-weight:600}
+.slot{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.6em auto;gap:6px;align-items:center;padding:4px 0;border-top:1px solid var(--line)}
+.slot:first-of-type{border-top:0}
+.slot .no{font-weight:700;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums}
+.slot.ult .no{color:var(--gold)}
+.slot select,.slot input{width:100%}
+.mv{display:flex;gap:2px}
+.mv .btn{min-height:30px;min-width:28px;padding:0 5px}
+.slothead{display:grid;grid-template-columns:1.6em minmax(0,1fr) 4.2em 4.6em 60px;gap:6px;font-size:.72rem;color:var(--muted)}
+.scroll{overflow-x:auto}
+table.t{width:100%;border-collapse:collapse;font-size:.84rem;font-variant-numeric:tabular-nums}
+.t th{font-weight:600;color:var(--muted);text-align:right;padding:4px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
+.t td{text-align:right;padding:4px 6px;border-top:1px solid var(--line);white-space:nowrap}
+.t th:first-child,.t td:first-child{text-align:left;white-space:normal}
+.t tr.sub td{color:var(--muted)}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:.86rem;margin:0;font-variant-numeric:tabular-nums}
+.dl dt{color:var(--muted)} .dl dd{margin:0;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:.76rem;background:var(--surface-2);border-radius:999px;padding:2px 8px}
+.cols2{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:10px}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:.88rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:60}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>사냥 세팅</h1>
+    <span class="meta" id="dbinfo">DB 불러오는 중</span>
+    <div class="acts">
+      <button type="button" class="btn small" data-act="reloadDb">DB 다시 받기</button>
+    </div>
+  </div>
+
+  <div class="verdict" id="verdict"></div>
+
+  <section class="card">
+    <h2>내 캐릭터와 사냥터</h2>
+    <div class="flds">
+      <label class="fld">총체력<input type="number" step="any" data-k="me.hp"></label>
+      <label class="fld">공격력<input type="number" step="any" data-k="me.atk"></label>
+      <label class="fld">내 기본 공격 회피<input type="number" step="any" data-k="me.evaStat"></label>
+      <label class="fld">치명타 적중<input type="number" step="any" data-k="me.critHit"></label>
+      <label class="fld">치명타 피해 증가 (%)<input type="number" step="any" data-k="me.critDmg"></label>
+      <label class="fld">회피율 직접 입력 (%)<input type="number" step="any" data-k="me.eva" placeholder="명중 모를 때"></label>
+      <label class="fld">자연회복 1틱<input type="number" step="any" data-k="me.regenTick"></label>
+      <label class="fld">회복 효과 증가 (%)<input type="number" step="any" data-k="me.healEff"></label>
+      <label class="fld">몰이 마릿수 (사냥)<input type="number" step="1" data-k="me.pull"></label>
+      <label class="fld">근접 유효 마릿수<input type="number" step="any" data-k="me.nAtt"></label>
+      <label class="fld">그 값을 잰 덱<select data-k="me.refDeck"><option value="A">덱 A</option><option value="B">덱 B</option></select></label>
+      <label class="fld">사냥터 몬스터<select data-k="me.monster" id="monsel"></select></label>
+    </div>
+    <h4>피해 보정 (캐릭터 전체 합계 값, %)</h4>
+    <div class="flds">
+      <label class="fld">연타 피해 증가<input type="number" step="any" data-k="me.dmgYeonta"></label>
+      <label class="fld">파멸 피해 증가<input type="number" step="any" data-k="me.dmgPamyeol"></label>
+      <label class="fld">헌신 피해 증가<input type="number" step="any" data-k="me.dmgHeonsin"></label>
+      <label class="fld">요물속성 피해 증가<input type="number" step="any" data-k="me.attrYomul"></label>
+      <label class="fld">월귀속성 피해 증가<input type="number" step="any" data-k="me.attrWolgwi"></label>
+      <label class="fld">일반 요귀 피해 증가<input type="number" step="any" data-k="me.normalDmg"></label>
+      <label class="fld">보스 피해 증가<input type="number" step="any" data-k="me.bossDmg"></label>
+      <label class="fld">일반 요귀 피해 감소<input type="number" step="any" data-k="me.normalDr"></label>
+      <label class="fld">보스 피해 감소<input type="number" step="any" data-k="me.bossDr"></label>
+    </div>
+    <p class="hint">계열 피해 증가는 그 계열 도술에만, 속성 피해 증가는 몬스터 탭의 속성이 맞을 때만, 일반 요귀·보스 피해는 사냥·보스 계산에 각각 붙습니다. 신식(격노 등)의 피해 증가·받는 피해 감소·보스 피해 증가는 DB 신식 탭 값을 최대 중첩 기준으로 씁니다.</p>
+    <p class="hint">근접 유효 마릿수는 평소 내 주위에 붙어 때리는 몹 수입니다(몰이 마릿수를 넘지 않음). 기본값 3.45는 사냥 영상(연타 신식 덱)의 평균 받는 피해 약 4,100/초를 피격 1,962, 공격 주기 1.42초, 회피율 14.05%로 나눠 거꾸로 구한 값입니다. 다른 덱은 화력 비율만큼 이 값이 줄거나 늡니다. 피격 데미지, 공격 주기, 명중, 치명타 저항은 DB 몬스터 탭 값을 씁니다. 회피율과 치명타율은 공통규칙의 공식으로 계산하고, 몬스터 명중이 없을 때만 직접 입력한 회피율을 씁니다.</p>
+  </section>
+
+  <div class="decks" id="decks"></div>
+
+  <div class="cols2">
+    <section class="card"><h2>덱 분석</h2><div id="detail"></div></section>
+    <section class="card"><h2>생존 판정</h2><div id="surv"></div></section>
+  </div>
+</div>
+<div id="toast" role="status"></div>
+
+<script>
+(() => {
+'use strict';
+const DB_URL = 'https://chamchiyeonsi-default-rtdb.asia-southeast1.firebasedatabase.app/gamedb.json';
+const SNAPSHOT = {"meta":{"syncedAt":"2026-11-30 (내장 스냅샷)"},"tables":{"도술":{"S001":{"id":"S001","name":"주먹 지르기","style":"연타","type":"일반","baseCooldown":7,"castTime":0.4,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":4,"coef29":282.22,"coef39":315.65,"coef49":353.03,"coef50":357,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"정밀","buffType":"받는 피해 감소","buffTarget":"자신","buffValue":10,"buffDuration":10,"applyStatus":"충격","applyTarget":"대상","applyDuration":5},"S002":{"id":"S002","name":"휘둘러 내려치기","style":"연타","type":"일반","baseCooldown":6,"castTime":0.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":3,"coef29":241.13,"coef39":269.69,"coef49":301.63,"coef50":305.02,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"낙인","buffType":"보호막(공격력 %)","buffTarget":"자신","buffValue":15.1,"buffDuration":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S003":{"id":"S003","name":"묵직한 주먹","style":"연타","type":"일반","baseCooldown":9,"castTime":0.25,"maxTargets":1,"maxTargets6":1,"moveFlag":"돌진","hits":2,"coef29":436.95,"coef39":488.69,"coef49":546.57,"coef50":552.72,"breakType":"피해량","buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"자신","buffValue":15,"buffDuration":5},"S004":{"id":"S004","name":"연쇄 타격","style":"연타","type":"일반","baseCooldown":8,"castTime":0.55,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":5,"coef29":271.16,"coef39":303.27,"coef49":339.18,"coef50":343,"breakType":"피해량","buffTrigger":"적중 시","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":5},"S005":{"id":"S005","name":"회전 난격","style":"연타","type":"일반","baseCooldown":10,"castTime":1.4,"maxTargets":6,"maxTargets6":6,"moveFlag":"제자리","hits":7,"coef29":348.21,"coef39":389.45,"coef49":435.57,"coef50":440.47,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"파쇄","applyTarget":"대상","applyDuration":5},"S006":{"id":"S006","name":"집중 연타","style":"연타","type":"일반","baseCooldown":9,"castTime":1.3,"maxTargets":1,"maxTargets6":1,"moveFlag":"제자리","hits":6,"coef29":402.58,"coef39":450.26,"coef49":503.58,"coef50":509.25,"breakType":"피해량","break6Dmg":60},"S007":{"id":"S007","name":"난타","style":"연타","type":"일반","baseCooldown":11,"castTime":1.8,"maxTargets":10,"maxTargets6":10,"moveFlag":"제자리","hits":14,"hits6":17,"coef29":383.49,"coef39":428.91,"coef49":479.7,"coef50":485.1,"breakType":"피해량","break6Dmg":40,"break6FewTargetBonus":60},"S008":{"id":"S008","name":"폭주","style":"연타","type":"궁극","baseCooldown":50,"castTime":3,"maxTargets":5,"maxTargets6":5,"moveFlag":"제자리","hits":11,"coef29":2556.33,"coef39":2859.07,"coef49":3197.66,"coef50":3233.65,"breakType":"없음","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"화상","buffType":"추가 피해(타격당 공격력 %)","buffTarget":"대상","buffValue":38.8},"S009":{"id":"S009","name":"낙뢰","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":255.38,"coef39":285.63,"coef49":319.45,"coef50":323.05,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"관통","buffType":"방어력 감소(환산)","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S010":{"id":"S010","name":"날카로운 얼음창","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":5,"coef29":245.56,"coef39":274.64,"coef49":307.17,"coef50":310.62,"buffTrigger":"내 상태 보유 중 적중","buffStatus":"기세","buffType":"체력회복(공격력 %)","buffTarget":"자신","buffValue":10,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S011":{"id":"S011","name":"번개 폭풍","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":3,"coef29":247.78,"coef39":277.12,"coef49":309.94,"coef50":313.43,"breakType":"피해량","applyStatus":"감전","applyTarget":"대상","applyDuration":10,"applyStatus2":"마비","applyTarget2":"대상","applyDuration2":1},"S012":{"id":"S012","name":"붕괴하는 대지","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.6,"maxTargets":6,"moveFlag":"제자리","hits":2,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"추적","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":20,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S013":{"id":"S013","name":"서리의 잔향","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.5,"maxTargets":6,"moveFlag":"후퇴","hits":10,"coef29":208.9,"coef39":233.64,"coef49":261.31,"coef50":264.25,"buffTrigger":"적중 시","buffType":"이동 속도 감소","buffTarget":"대상","buffValue":50,"buffDuration":5},"S014":{"id":"S014","name":"얼음화살","style":"파멸","type":"일반","baseCooldown":6,"castTime":1,"maxTargets":5,"moveFlag":"제자리","hits":5,"coef29":148.03,"coef39":165.56,"coef49":185.17,"coef50":187.25,"breakType":"피해량","buffTrigger":"내 상태 보유 중 적중","buffStatus":"원소","buffType":"추가 피해(시전당 1회, 공격력 %)","buffTarget":"대상","buffValue":35.6,"applyStatus":"한기","applyTarget":"대상","applyDuration":5},"S015":{"id":"S015","name":"연쇄 번개","style":"파멸","type":"일반","baseCooldown":8,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":196.45,"coef39":219.71,"coef49":245.73,"coef50":248.5,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S016":{"id":"S016","name":"요혼격","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":1,"moveFlag":"제자리","hits":4,"coef29":221.77,"coef39":248.03,"coef49":277.4,"coef50":280.52,"breakType":"피해량","buffTrigger":"적중 시","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":5},"S017":{"id":"S017","name":"화염 분출","style":"파멸","type":"일반","baseCooldown":9,"castTime":0.5,"maxTargets":6,"moveFlag":"제자리","hits":1,"coef29":288.03,"coef39":322.14,"coef49":360.29,"coef50":364.35,"breakType":"피해량","buffTrigger":"대상 상태 보유 중 적중","buffStatus":"파쇄","buffType":"받는 피해 증가","buffTarget":"대상","buffValue":10,"buffDuration":10,"applyStatus":"원소","applyTarget":"자신","applyDuration":5},"S018":{"id":"S018","name":"화염구","style":"파멸","type":"일반","baseCooldown":11,"castTime":0.5,"maxTargets":5,"moveFlag":"제자리","hits":1,"coef29":272.12,"coef39":304.35,"coef49":340.39,"coef50":344.23,"breakType":"피해량","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S019":{"id":"S019","name":"요기 폭발","style":"파멸","type":"일반","baseCooldown":10,"castTime":0.6,"maxTargets":10,"moveFlag":"제자리","hits":5,"coef29":246.81,"coef39":276.04,"coef49":308.73,"coef50":312.2,"breakType":"피해량","break6Dmg":30,"break6FewTargetBonus":70},"S020":{"id":"S020","name":"하늘의 심판","style":"파멸","type":"일반","baseCooldown":12,"castTime":0.6,"maxTargets":4,"maxTargets6":20,"moveFlag":"제자리","falloffFrom":6,"falloffPer":10,"falloffMin":50,"hits":1,"hits6":5,"coef29":299.24,"coef39":334.68,"coef49":374.31,"coef50":378.53,"breakType":"피해량","break6Dmg":50,"condDmg":50,"condition":"요기범람","applyStatus":"화상","applyTarget":"대상","applyDuration":10},"S021":{"id":"S021","name":"대폭발","style":"파멸","type":"궁극","baseCooldown":50,"castTime":0.6,"maxTargets":30,"moveFlag":"제자리","falloffFrom":5,"falloffPer":3.08,"falloffMin":20,"hits":3,"coef29":1345.54,"coef39":1504.89,"coef49":1683.11,"coef50":1702.05,"breakType":"없음"},"S022":{"id":"S022","name":"불굴","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":1,"coef29":172.4,"coef39":187.39,"coef49":204.17,"coef50":205.95,"breakType":"대상 수","buffTrigger":"시전 시","buffType":"능력치 증가(스탯)","buffTarget":"파티","buffValue":100.8,"buffDuration":3},"S023":{"id":"S023","name":"산들 바람","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":190.22,"coef39":212.75,"coef49":237.91,"coef50":240.63,"buffTrigger":"시전 시","buffType":"이동 속도 증가","buffTarget":"파티","buffValue":40.2,"buffDuration":1},"S024":{"id":"S024","name":"생명의 축복","style":"헌신","type":"일반","baseCooldown":20,"castTime":0.7,"moveFlag":"제자리","breakType":"회복량","healTarget":"파티","healAtkPct":35.3,"healTicks":1},"S025":{"id":"S025","name":"생명의 흐름","style":"헌신","type":"일반","baseCooldown":15,"castTime":0.7,"moveFlag":"제자리","breakType":"대상 수","healTarget":"자신","healAtkPct":12.1,"healTicks":5,"healInterval":1},"S026":{"id":"S026","name":"최후의 저항","style":"헌신","type":"일반","baseCooldown":80,"moveFlag":"제자리","breakType":"쿨감만","applyStatus":"불사","applyTarget":"자신","applyDuration":3},"S027":{"id":"S027","name":"용맹의 기운","style":"헌신","type":"일반","baseCooldown":30,"castTime":0.7,"maxTargets":5,"moveFlag":"제자리","hits":2,"coef29":210.01,"coef39":234.88,"coef49":262.69,"coef50":265.65,"break6Dmg":30,"buffTrigger":"시전 시","buffType":"공격력 증가","buffTarget":"파티","buffValue":15,"buffDuration":10},"S028":{"id":"S028","name":"개전의 가호","style":"헌신","type":"궁극","baseCooldown":90,"castTime":0.7,"moveFlag":"제자리","hits":5,"coef29":998.85,"coef39":1117.14,"coef49":1249.44,"coef50":1263.5,"breakType":"없음","buffTrigger":"시전 시","buffType":"보호막(공격력 %)","buffTarget":"파티","buffValue":121.1,"buffDuration":10}},"상태":{"r0004":{"name":"정밀","kind":"버프"},"r0005":{"name":"낙인","kind":"디버프"},"r0006":{"name":"충격","kind":"디버프"},"r0007":{"name":"파쇄","kind":"디버프"},"r0008":{"name":"기세","kind":"버프"},"r0009":{"name":"화상","kind":"디버프","effectType":"지속 피해","value":2},"r0010":{"name":"요기범람","kind":"버프"},"r0011":{"name":"연타 신식","kind":"버프","effectType":"받는 피해 감소","value":20},"r0012":{"name":"저격 신식","kind":"버프","effectType":"기타"},"r0013":{"name":"원소","kind":"버프"},"r0014":{"name":"관통","kind":"디버프"},"r0015":{"name":"한기","kind":"디버프"},"r0016":{"name":"감전","kind":"디버프","effectType":"지속 피해","value":2},"r0017":{"name":"마비","kind":"디버프","effectType":"행동 불가"},"r0018":{"name":"추적","kind":"디버프"},"r0019":{"name":"기절","kind":"디버프","effectType":"행동 불가"},"r0020":{"name":"침묵","kind":"디버프","effectType":"스킬 사용 불가"},"r0021":{"name":"불사","kind":"버프","effectType":"불사"},"r0022":{"name":"격노","kind":"버프","effectType":"주는 피해 증가","value":20}},"추가 효과":{"r0004":{"skillId":"S027","minBreak":6,"trigger":"시전 시","type":"주는 피해 증가","target":"파티","value":20,"duration":10},"r0005":{"skillId":"S028","trigger":"시전 시","type":"치명타 적중 증가","target":"파티","value":10,"duration":10},"r0006":{"skillId":"S028","trigger":"시전 시","type":"치명타 피해 증가","target":"파티","value":10,"duration":10},"r0007":{"skillId":"S028","trigger":"시전 시","type":"쿨타임 감소","target":"파티","value":10,"duration":10},"r0008":{"skillId":"S028","trigger":"시전 시","type":"기타","target":"자신","duration":0.7},"r0009":{"skillId":"S008","trigger":"시전 시","type":"기타","target":"자신","duration":3.4},"r0010":{"skillId":"S021","trigger":"시전 시","type":"기타","target":"자신","duration":0.7}},"수치 구간":{"r0004":{"skillId":"S022","field":"강화 수치","lv1":100.8,"lv29":127.3,"lv39":137.8,"lv49":148.8,"lv50":150},"r0005":{"skillId":"S023","field":"강화 수치","lv1":40.2,"lv29":46.5,"lv39":49,"lv49":51.7,"lv50":52},"r0006":{"skillId":"S024","field":"회복 공격력(%)","lv1":35.3,"lv29":45.9,"lv39":50.4,"lv49":55.4,"lv50":56},"r0007":{"skillId":"S025","field":"회복 공격력(%)","lv1":12.1,"lv29":15.7,"lv39":17.3,"lv49":19,"lv50":19.2},"r0008":{"skillId":"S026","field":"부여 지속","lv1":3,"lv29":4.6,"lv39":5.2,"lv49":5.9,"lv50":6},"r0009":{"skillId":"S027","field":"강화 수치","lv1":15,"lv29":17.7,"lv39":18.7,"lv49":19.8,"lv50":20},"r0010":{"skillId":"S028","field":"강화 수치","lv1":121.1,"lv29":157.6,"lv39":173.1,"lv49":190.2,"lv50":192},"r0011":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 적중 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13},"r0012":{"skillId":"S028","field":"추가 효과 수치","effectType":"치명타 피해 증가","lv1":10,"lv29":11.6,"lv39":12.2,"lv49":12.9,"lv50":13}},"몬스터":{"M001":{"id":"M001","area":"마을 어귀 깊은 곳","name":"마을 어귀 득각귀","grade":"요귀 530K","targetType":"일반 요귀","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M003":{"id":"M003","area":"마을 어귀 깊은 곳","name":"마을 어귀 빛바랜 토병","grade":"요귀 530K","targetType":"일반 요귀","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M004":{"id":"M004","area":"마을 어귀 깊은 곳","name":"마을 어귀 구목령","grade":"요귀 530K","targetType":"일반 요귀","level":102,"accuracy":2929,"critResist":1157,"hitDamage":2458,"attackInterval":1.42,"attackType":"근접"},"M005":{"id":"M005","area":"마을 어귀","name":"마을 어귀 방황하는…","grade":"490K","targetType":"일반 요귀","level":99,"accuracy":2618,"critResist":1075},"M006":{"id":"M006","area":"비탄의 울림","name":"비탄의 역병날개 요…","grade":"445K","targetType":"일반 요귀","level":97,"accuracy":2490,"critResist":1039},"M007":{"id":"M007","area":"숨겨진 해골 동굴","name":"해골 동굴 걸신들린…","grade":"610K","targetType":"일반 요귀","level":106,"accuracy":3405,"critResist":1409}},"신식":{"r0004":{"name":"연타 신식","status":"격노","dmgUp":20,"dr":20,"bossDmg":20,"perStack":0.4,"maxStacks":50},"r0005":{"name":"저격 신식","dr":0}},"공통규칙":{"r0003":{"key":"breakDmgPerStage","value":3},"r0004":{"key":"breakCdPerStage","value":1.5},"r0005":{"key":"breakMaxStage","value":10},"r0006":{"key":"breakSpecialStage","value":6},"r0007":{"key":"mobAttackInterval","value":1.42},"r0008":{"key":"regenInterval","value":5.09},"r0009":{"key":"breakTargetPer2Stages","value":1},"r0010":{"key":"breakHealPer2Stages","value":3},"r0011":{"key":"evaBase","value":10},"r0012":{"key":"evaScale","value":90},"r0013":{"key":"critScale","value":80},"r0014":{"key":"critMax","value":80},"r0015":{"key":"critDmgBase","value":0}}}};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = v => { if (v === '' || v === null || v === undefined || typeof v === 'boolean') return null; const n = +v; return Number.isFinite(n) ? n : null; };
+const fmt = (v, d = 1) => (v === null || v === undefined || !Number.isFinite(v)) ? '—' : v.toLocaleString('ko-KR', {maximumFractionDigits:d});
+const pct = (x, d = 0) => (x === null || !Number.isFinite(x)) ? '—' : fmt(x * 100, d) + '%';
+let toastT = 0;
+function toast(m){ const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3000); }
+
+/* ===== DB ===== */
+let DB = null;
+function normalize(raw){
+  const T = (raw && raw.tables) || {};
+  const rows = name => Object.values(T[name] || {});
+  const skills = {};
+  for (const s of rows('도술')) if (s.id && s.name) skills[s.id] = s;
+  const statuses = {};
+  for (const s of rows('상태')) if (s.name) statuses[s.name] = s;
+  const rules = {breakDmgPerStage:3, breakCdPerStage:1.5, breakSpecialStage:6, mobAttackInterval:1.42, regenInterval:5.09, breakTargetPer2Stages:1, breakHealPer2Stages:3, evaBase:10, evaScale:90, critScale:80, critMax:80, critDmgBase:0};
+  for (const r of rows('공통규칙')) if (r.key && num(r.value) !== null) rules[r.key] = num(r.value);
+  return {skills, statuses, rules, extras:rows('추가 효과').filter(e => e.skillId), levels:rows('수치 구간').filter(l => l.skillId),
+    shinsik:Object.fromEntries(rows('신식').filter(r => r.name).map(r => [r.name, r])),
+    monsters:rows('몬스터').filter(m => num(m.hitDamage) !== null || num(m.accuracy) !== null), syncedAt:(raw.meta || {}).syncedAt || ''};
+}
+async function loadDb(force){
+  let src = '내장 스냅샷';
+  try {
+    if (!force){ const c = JSON.parse(localStorage.getItem('hunt-db-cache') || 'null'); if (c && c.tables){ DB = normalize(c); src = 'Firebase 저장본'; } }
+  } catch(e){}
+  if (!DB) DB = normalize(SNAPSHOT);
+  renderAll(src);
+  try {
+    const r = await fetch(DB_URL, {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    const raw = await r.json();
+    if (!raw || !raw.tables || !raw.tables['도술']) throw new Error('empty');
+    DB = normalize(raw);
+    try { localStorage.setItem('hunt-db-cache', JSON.stringify(raw)); } catch(e){}
+    renderAll('Firebase 최신');
+    if (force) toast('Firebase에서 DB를 새로 받았습니다.');
+  } catch(e){
+    if (force) toast('Firebase에서 받지 못해 ' + src + '을(를) 씁니다.');
+  }
+}
+
+/* ===== 내 설정 ===== */
+const blankSlot = () => ({id:'', lv:49, brk:0});
+function defDeck(name){ return {name, shinsik:'', ultAuto:true, slots:Array.from({length:8}, blankSlot), ult:{id:'', lv:49}}; }
+function defaultState(){
+  const A = defDeck('사냥 덱');
+  A.shinsik = '연타 신식';
+  A.slots[0] = {id:'S007', lv:49, brk:6}; A.slots[1] = {id:'S025', lv:49, brk:4};
+  return {me:{hp:201333, atk:45200, evaStat:3205, critHit:3165, critDmg:23.19, eva:14.05, regenTick:6200, healEff:0, pull:10, nAtt:3.45, refDeck:'A', monster:'M001', dmgYeonta:10, dmgPamyeol:0, dmgHeonsin:0, attrYomul:5, attrWolgwi:5, normalDmg:0.56, bossDmg:0.56, normalDr:1.25, bossDr:1.25}, decks:{A, B:defDeck('비교 덱')}};
+}
+let S = defaultState();
+try { const s = JSON.parse(localStorage.getItem('hunt-v2')); if (s && s.decks) S = Object.assign(defaultState(), s, {me:Object.assign(defaultState().me, s.me || {})}); } catch(e){}
+const save = () => { try { localStorage.setItem('hunt-v2', JSON.stringify(S)); } catch(e){} };
+
+/* ===== 강화 구간 ===== */
+const COEF_CURVE = [[1,1],[29,1.368],[39,1.5301],[49,1.71126],[50,1.73054]];
+const GROWTH = [[1,0],[29,0.52],[39,0.74],[49,0.97],[50,1]];
+function lerp(pts, x){
+  if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]){ const [x0,y0] = pts[i-1], [x1,y1] = pts[i]; return y0 + (y1 - y0) * (x - x0) / (x1 - x0); }
+  return pts[pts.length - 1][1];
+}
+function coefAt(s, L){
+  const known = [[29,num(s.coef29)],[39,num(s.coef39)],[49,num(s.coef49)],[50,num(s.coef50)]].filter(p => p[1] !== null);
+  if (!known.length) return null;
+  const ex = known.find(p => p[0] === L); if (ex) return ex[1];
+  let best = known[0]; for (const p of known) if (Math.abs(p[0] - L) < Math.abs(best[0] - L)) best = p;
+  return best[1] * lerp(COEF_CURVE, L) / lerp(COEF_CURVE, best[0]);
+}
+function lvValue(id, field, etype, base, L){
+  const row = DB.levels.find(r => r.skillId === id && r.field === field && (!etype || !r.effectType || r.effectType === etype));
+  if (!row) return num(base);
+  const pts = [[1,num(row.lv1)],[29,num(row.lv29)],[39,num(row.lv39)],[49,num(row.lv49)],[50,num(row.lv50)]].filter(p => p[1] !== null);
+  if (!pts.length) return num(base);
+  const ex = pts.find(p => p[0] === L); if (ex) return ex[1];
+  const v1 = num(row.lv1), v50 = num(row.lv50);
+  if (v1 !== null && v50 !== null) return v1 + (v50 - v1) * lerp(GROWTH, L);
+  return lerp(pts, L);
+}
+
+/* ===== 회피·치명타 공식 (공통규칙) ===== */
+function shinsikOf(deck){
+  if (!deck.shinsik) return {};
+  if (DB.shinsik[deck.shinsik]) return DB.shinsik[deck.shinsik];
+  const st = DB.statuses[deck.shinsik] || {};
+  return st.effectType === '받는 피해 감소' ? {dr:num(st.value)} : {};
+}
+const curMon = () => DB.monsters.find(m => m.id === S.me.monster) || DB.monsters[0] || {};
+function evaRate(mon){
+  const R = DB.rules, E = num(S.me.evaStat), A = num(mon.accuracy);
+  if (E === null || A === null) return {v:(num(S.me.eva) || 0) / 100, how:'직접 입력'};
+  return {v:Math.max(0, Math.min(1, (R.evaBase + R.evaScale * (E - A) / (E + A)) / 100)), how:`회피 ${fmt(E, 0)} 대 명중 ${fmt(A, 0)}`};
+}
+function critRate(C, mon){
+  const R = DB.rules, Rs = num(mon.critResist);
+  if (C === null || Rs === null || C <= Rs) return 0;
+  return Math.min(R.critMax, R.critScale * (C - Rs) / (C + Rs)) / 100;
+}
+
+/* ===== 도술 해석 ===== */
+const warnSet = new Set();
+function resolve(slot, isUlt){
+  const s = DB.skills[slot.id]; if (!s) return null;
+  const R = DB.rules, L = Math.max(1, Math.min(50, num(slot.lv) || 49));
+  const ult = s.type === '궁극' || isUlt;
+  const b = ult ? 0 : Math.max(0, Math.min(10, num(slot.brk) || 0));
+  let bt = s.breakType || '';
+  if (!bt){ bt = s.style === '헌신' ? '쿨감만' : '피해량'; if (b > 0) warnSet.add(`${s.name}: 돌파 유형이 비어 있어 '${bt}'으로 계산`); }
+  const base = num(s.baseCooldown) || 10;
+  const cd = (ult || bt === '없음') ? base : base * (1 - R.breakCdPerStage / 100 * b);
+  let mult = bt === '피해량' ? 1 + R.breakDmgPerStage / 100 * b : 1;
+  const six = b >= R.breakSpecialStage;
+  if (six && num(s.break6Dmg)) mult *= 1 + num(s.break6Dmg) / 100;
+  const maxT = (six && num(s.maxTargets6)) || num(s.maxTargets) || (s.style === '헌신' && num(s.hits) ? 6 : 1);
+  if (!num(s.maxTargets) && s.style === '헌신' && num(s.hits)) warnSet.add(`${s.name}: 최대 타격 인원 표기가 없어 6명으로 가정`);
+  const hits = (six && num(s.hits6)) || num(s.hits) || 1;
+  const fo = num(s.falloffFrom) && !(num(s.maxTargets6) && !six) ? {from:num(s.falloffFrom), per:num(s.falloffPer) || 0, min:num(s.falloffMin) || 0} : null;
+  const few = six ? num(s.break6FewTargetBonus) || 0 : 0;
+  const healMult = bt === '회복량' ? 1 + R.breakHealPer2Stages / 100 * Math.floor(b / 2) : 1;
+  const effs = [];
+  if (s.buffType) effs.push({trigger:s.buffTrigger || '시전 시', status:s.buffStatus || '', type:s.buffType, target:s.buffTarget || '자신',
+    value:lvValue(s.id, '강화 수치', '', s.buffValue, L), duration:lvValue(s.id, '강화 지속', '', s.buffDuration, L)});
+  for (const e of DB.extras) if (e.skillId === s.id && (!num(e.minBreak) || b >= num(e.minBreak)))
+    effs.push({trigger:e.trigger || '시전 시', status:e.status || '', type:e.type, target:e.target || '자신',
+      value:lvValue(s.id, '추가 효과 수치', e.type, e.value, L), duration:lvValue(s.id, '추가 효과 지속', e.type, e.duration, L)});
+  const applies = [];
+  if (s.applyStatus) applies.push({status:s.applyStatus, target:s.applyTarget || '대상', duration:lvValue(s.id, '부여 지속', '', s.applyDuration, L)});
+  if (s.applyStatus2) applies.push({status:s.applyStatus2, target:s.applyTarget2 || '대상', duration:lvValue(s.id, '부여 지속 2', '', s.applyDuration2, L)});
+  const heal = {atk:lvValue(s.id, '회복 공격력(%)', '', s.healAtkPct, L), pct:lvValue(s.id, '회복 최대체력(%)', '', s.healPct, L),
+    flat:lvValue(s.id, '회복 고정량', '', s.healFlat, L), ticks:num(s.healTicks) || 1, interval:num(s.healInterval) || 0, mult:healMult};
+  const coef = coefAt(s, L);
+  if (coef === null && num(s.hits)) warnSet.add(`${s.name}: 계수가 비어 있음`);
+  return {s, id:s.id, name:s.name, L, b, ult, cd, cast:num(s.castTime) ?? 0.5, coef:coef || 0, mult, maxT, hits, fo, few,
+    cond:num(s.condDmg) && s.condition ? {status:s.condition, v:num(s.condDmg)} : null, effs, applies, heal};
+}
+function targetFactor(r, n){
+  const hit = Math.max(1, Math.min(n, r.maxT));
+  let per = 1;
+  if (r.fo && hit >= r.fo.from) per = Math.max(1 - (hit - r.fo.from + 1) * r.fo.per / 100, r.fo.min / 100);
+  let tot = hit * per;
+  if (r.few && r.maxT > 1) tot *= 1 + r.few / 100 * Math.max(0, r.maxT - hit) / (r.maxT - 1);
+  return {hit, tot};
+}
+
+/* ===== 타임라인 ===== */
+// 300초 오토 시전. 처음 30초는 버프가 깔리는 구간이라 집계에서 뺀다. 우선순위: 궁극기(오토 사용 시) → 스킬 배열 순서.
+function simulate(deck, n, ctx, isBoss){
+  const sh = shinsikOf(deck), me = S.me, mon = ctx.mon;
+  const styleMul = {'연타':1 + (num(me.dmgYeonta) || 0) / 100, '파멸':1 + (num(me.dmgPamyeol) || 0) / 100, '헌신':1 + (num(me.dmgHeonsin) || 0) / 100};
+  const attrMul = 1 + ((mon.attribute === '요물' ? num(me.attrYomul) : mon.attribute === '월귀' ? num(me.attrWolgwi) : 0) || 0) / 100;
+  const tgtTypeMul = 1 + ((isBoss ? (num(me.bossDmg) || 0) + (num(sh.bossDmg) || 0) : (num(me.normalDmg) || 0))) / 100;
+  const shDmg = (num(sh.dmgUp) || 0) / 100;
+  const list = [];
+  if (deck.ultAuto && deck.ult.id){ const r = resolve(deck.ult, true); if (r) list.push(r); }
+  deck.slots.forEach(sl => { if (sl.id){ const r = resolve(sl, false); if (r) list.push(r); } });
+  const dt = 0.05, T = 300, W0 = 30, win = T - W0;
+  const ready = list.map(() => 0), last = list.map(() => null), gap = list.map(() => [0, 0]);
+  const dmg = list.map(() => 0), casts = list.map(() => 0);
+  const selfSt = {}, tgtSt = {}, buffs = [], healQ = [];
+  let busy = 0, heal = 0, shield = 0, ccInt = 0, drInt = 0, dotDmg = 0;
+  const up = {};  // 상태별 유지 시간
+  const notModeled = new Set(), condMissing = new Set(), condHit = new Set();
+  const sumBuff = (k, t) => { let a = 0; for (const x of buffs) if (x.k === k && t < x.until) a += x.v; return a; };
+  const outMul = t => (1 + sumBuff('dmgUp', t) + shDmg) * (1 + sumBuff('atkUp', t)) * (1 + sumBuff('vuln', t) + sumBuff('defEq', t)) * attrMul * tgtTypeMul;
+  const selfOn = (st, t) => selfSt[st] !== undefined && t < selfSt[st];
+  const tgtOn = (st, t) => tgtSt[st] && t < tgtSt[st].until;
+  const atk = ctx.atk, healEff = 1 + (ctx.healEff || 0) / 100;
+  const critMul = t => { const p = critRate(ctx.critHit === null ? null : ctx.critHit + sumBuff('critHit', t), ctx.mon); return 1 + p * (DB.rules.critDmgBase / 100 + ctx.critDmg / 100 + sumBuff('critDmg', t)); };
+  let critAcc = 0, critN = 0;
+  function applyEff(e, r, tf, t, inW){
+    if (e.trigger === '내 상태 보유 중 적중' || e.trigger === '대상 상태 보유 중 적중'){
+      const on = e.trigger[0] === '내' ? selfOn(e.status, t) : tgtOn(e.status, t);
+      if (!on){ condMissing.add(e.status); return 0; }
+      condHit.add(e.status);
+    }
+    const v = (e.value || 0) / 100, dur = e.duration || 0, cover = e.target === '대상' ? tf.hit / n : 1;
+    const add = k => { if (dur > 0) buffs.push({k, v:v * (k === 'vuln' || k === 'defEq' ? cover : 1), until:t + dur}); };
+    switch (e.type){
+      case '주는 피해 증가': add('dmgUp'); break;
+      case '공격력 증가': add('atkUp'); break;
+      case '받는 피해 증가': add('vuln'); break;
+      case '방어력 감소(환산)': add('defEq'); break;
+      case '받는 피해 감소': add('dr'); break;
+      case '쿨타임 감소': add('cdr'); break;
+      case '치명타 피해 증가': add('critDmg'); break;
+      case '치명타 적중 증가': if (dur > 0) buffs.push({k:'critHit', v:e.value || 0, until:t + dur}); break;
+      case '행동 불가': if (dur > 0) buffs.push({k:'cc', v:cover, until:t + dur}); break;
+      case '보호막(공격력 %)': if (inW) shield += atk * v; break;
+      case '체력회복(공격력 %)': if (inW) heal += atk * v * healEff; break;
+      case '추가 피해(타격당 공격력 %)': return v * r.hits * tf.hit;
+      case '추가 피해(시전당 1회, 공격력 %)': return v * tf.hit;
+      default: notModeled.add(e.type);
+    }
+    return 0;
+  }
+  const steps = Math.round(T / dt);
+  for (let k = 0; k < steps; k++){
+    const t = k * dt, inW = t >= W0;
+    if (t >= busy - 1e-9){
+      const j = list.findIndex((r, i) => t >= ready[i] - 1e-9);
+      if (j >= 0){
+        const r = list[j], tf = targetFactor(r, n);
+        busy = t + r.cast;
+        ready[j] = t + r.cd * Math.max(0.5, 1 - sumBuff('cdr', t));
+        if (inW && last[j] !== null){ gap[j][0] += t - last[j] - r.cd; gap[j][1]++; }
+        last[j] = t;
+        let extra = 0;
+        for (const e of r.effs) if (e.trigger === '시전 시') extra += applyEff(e, r, tf, t, inW);
+        for (const a of r.applies){
+          if (!(a.duration > 0)) continue;
+          if (a.target === '대상') tgtSt[a.status] = {until:t + a.duration, cover:Math.max(tf.hit / n, tgtOn(a.status, t) ? tgtSt[a.status].cover : 0)};
+          else selfSt[a.status] = t + a.duration;
+        }
+        for (const e of r.effs) if (e.trigger !== '시전 시') extra += applyEff(e, r, tf, t, inW);
+        const condM = r.cond && selfOn(r.cond.status, t) ? 1 + r.cond.v / 100 : 1;
+        if (r.cond) (selfOn(r.cond.status, t) ? condHit : condMissing).add(r.cond.status);
+        const cm = critMul(t);
+        const d = (r.coef / 100 * r.mult * tf.tot * condM + extra) * outMul(t) * cm * (styleMul[r.s.style] || 1);
+        if (inW){ critAcc += cm; critN++; }
+        if (inW){ dmg[j] += d; casts[j]++; }
+        const H = r.heal;
+        if (H.atk || H.pct || H.flat){
+          const amt = (atk * (H.atk || 0) / 100 + ctx.hp * (H.pct || 0) / 100 + (H.flat || 0)) * H.mult * healEff;
+          for (let i = 0; i < H.ticks; i++) healQ.push({t:t + 0.4 + i * H.interval, v:amt});
+        }
+      }
+    }
+    if (!inW) continue;
+    for (let i = healQ.length - 1; i >= 0; i--) if (healQ[i].t <= t){ heal += healQ[i].v; healQ.splice(i, 1); }
+    const m = outMul(t);
+    for (const [st, o] of Object.entries(tgtSt)){
+      if (t >= o.until) continue;
+      up['대상:' + st] = (up['대상:' + st] || 0) + dt * o.cover;
+      const def = DB.statuses[st] || {};
+      if (def.effectType === '지속 피해') dotDmg += (num(def.value) || 0) / 100 * dt * o.cover * n * m;
+      if (def.effectType === '행동 불가') ccInt += dt * o.cover;
+    }
+    for (const [st, u] of Object.entries(selfSt)) if (t < u) up['자신:' + st] = (up['자신:' + st] || 0) + dt;
+    let cc = 0; for (const x of buffs) if (x.k === 'cc' && t < x.until) cc = Math.max(cc, x.v);
+    ccInt += dt * cc;
+    drInt += dt * Math.min(0.9, sumBuff('dr', t));
+    for (const key of ['dmgUp', 'atkUp', 'vuln', 'defEq']) { const v = sumBuff(key, t); if (v) up['버프:' + key] = (up['버프:' + key] || 0) + dt; }
+    if (k % 200 === 0) for (let i = buffs.length - 1; i >= 0; i--) if (buffs[i].until < t) buffs.splice(i, 1);
+  }
+  const per = list.map((r, j) => ({r, dps:dmg[j] / win, cpm:casts[j] / win * 60, delay:gap[j][1] ? gap[j][0] / gap[j][1] : null}));
+  const total = per.reduce((a, p) => a + p.dps, 0) + dotDmg / win;
+  return {per, total, critAvg:critN ? critAcc / critN : 1, dot:dotDmg / win, hps:heal / win, sps:shield / win, cc:Math.min(1, ccInt / win), dr:drInt / win,
+    up:Object.fromEntries(Object.entries(up).map(([k, v]) => [k, v / win])), notModeled:[...notModeled], condMissing:[...condMissing].filter(x => !condHit.has(x))};
+}
+
+/* ===== 생존 ===== */
+function survival(d, H, deck){
+  const me = S.me, R = DB.rules;
+  const mon = curMon(), eva = evaRate(mon);
+  const shinDr = (num(shinsikOf(deck).dr) || 0) / 100, ownDr = (num(me.normalDr) || 0) / 100;
+  // 피해 감소는 더해서 적용(가정). 몬스터 탭의 1회 피격은 장비 세트의 일반 요귀 피해 감소가 이미 들어간 실측값이라 그만큼 되돌린 뒤 합산한다.
+  const D = (num(mon.hitDamage) || 0) * Math.max(0.1, 1 - ownDr - shinDr - H[d].dr) / (1 - ownDr);
+  const itv = num(mon.attackInterval) || R.mobAttackInterval;
+  const ref = H[me.refDeck] || H.A, ratio = (ref.total > 0 && H[d].total > 0) ? ref.total / H[d].total : 1;
+  const nAtt = Math.min((num(me.nAtt) || 0) * ratio, Math.max(1, num(me.pull) || 10));
+  const dtps = D / itv * nAtt * (1 - eva.v) * (1 - H[d].cc);
+  const regen = (num(me.regenTick) || 0) / R.regenInterval;
+  const hps = regen + H[d].hps + H[d].sps;
+  const net = hps - dtps, hp = num(me.hp) || 0;
+  return {mon, eva, ownDr, noHit:num(mon.hitDamage) === null, shinDr, D, itv, ratio, nAtt, dtps, regen, hps, net, ttd:net < 0 ? hp / -net : Infinity};
+}
+
+/* ===== 그리기 ===== */
+function skillOptions(sel, ult){
+  const groups = {};
+  for (const s of Object.values(DB.skills)){
+    if ((s.type === '궁극') !== ult) continue;
+    (groups[s.style || '기타'] = groups[s.style || '기타'] || []).push(s);
+  }
+  let h = `<option value="">${ult ? '궁극기 없음' : '비어 있음'}</option>`;
+  for (const [g, arr] of Object.entries(groups)) h += `<optgroup label="${esc(g)}">` + arr.map(s => `<option value="${s.id}" ${s.id === sel ? 'selected' : ''}>${esc(s.name)}</option>`).join('') + '</optgroup>';
+  return h;
+}
+function renderDecks(){
+  const shin = [...new Set([...Object.keys(DB.shinsik), ...Object.keys(DB.statuses).filter(n => n.endsWith('신식'))])];
+  $('#decks').innerHTML = ['A', 'B'].map(d => {
+    const dk = S.decks[d];
+    const rows = dk.slots.map((sl, i) => `<div class="slot">
+      <span class="no">${i + 1}</span>
+      <select data-d="${d}" data-i="${i}" data-f="id" aria-label="${i + 1}번 칸 도술">${skillOptions(sl.id, false)}</select>
+      <input type="number" min="1" max="50" data-d="${d}" data-i="${i}" data-f="lv" value="${sl.lv}" aria-label="${i + 1}번 칸 강화">
+      <select data-d="${d}" data-i="${i}" data-f="brk" aria-label="${i + 1}번 칸 돌파">${Array.from({length:11}, (_, k) => `<option value="${k}" ${+sl.brk === k ? 'selected' : ''}>${k}돌</option>`).join('')}</select>
+      <span class="mv"><button type="button" class="btn small" data-act="up" data-d="${d}" data-i="${i}" ${i ? '' : 'disabled'} aria-label="위로">▲</button><button type="button" class="btn small" data-act="down" data-d="${d}" data-i="${i}" ${i < 7 ? '' : 'disabled'} aria-label="아래로">▼</button></span>
+    </div>`).join('');
+    return `<div class="deckcol" data-deck="${d}">
+      <div class="dhead"><input type="text" data-d="${d}" data-f="name" value="${esc(dk.name)}" aria-label="덱 이름">
+        <select data-d="${d}" data-f="shinsik" aria-label="신식"><option value="">신식 없음</option>${shin.map(n => `<option ${dk.shinsik === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <button type="button" class="btn small" data-act="copy" data-d="${d}">${d === 'A' ? 'A → B 복사' : 'B → A 복사'}</button></div>
+      <div class="slothead"><span></span><span>도술 (위에서부터 스킬 배열 순서)</span><span>강화</span><span>돌파</span><span></span></div>
+      ${rows}
+      <div class="slot ult"><span class="no">궁</span>
+        <select data-d="${d}" data-u="1" data-f="id" aria-label="궁극기">${skillOptions(dk.ult.id, true)}</select>
+        <input type="number" min="1" max="50" data-d="${d}" data-u="1" data-f="lv" value="${dk.ult.lv}" aria-label="궁극기 강화">
+        <label style="font-size:.78rem;display:flex;gap:4px;align-items:center;grid-column:span 2"><input type="checkbox" data-d="${d}" data-f="ultAuto" ${dk.ultAuto ? 'checked' : ''}> 오토 사용</label>
+      </div>
+    </div>`;
+  }).join('');
+}
+let lastR = null;
+function compute(){
+  warnSet.clear();
+  const ctx = {atk:num(S.me.atk) || 0, hp:num(S.me.hp) || 0, healEff:num(S.me.healEff) || 0, critHit:num(S.me.critHit), critDmg:num(S.me.critDmg) || 0, mon:curMon()};
+  const n = Math.max(1, Math.round(num(S.me.pull) || 10));
+  const R = {n};
+  for (const d of ['A', 'B']) R[d] = {hunt:simulate(S.decks[d], n, ctx, false), boss:simulate(S.decks[d], 1, ctx, true)};
+  const H = {A:R.A.hunt, B:R.B.hunt};
+  for (const d of ['A', 'B']) R[d].surv = survival(d, H, S.decks[d]);
+  R.warn = [...warnSet];
+  return R;
+}
+const tt = s => !Number.isFinite(s) ? '무한' : s >= 120 ? fmt(s / 60, 1) + '분' : fmt(s, 0) + '초';
+function renderResults(){
+  const R = compute(); lastR = R;
+  $('#verdict').innerHTML = ['A', 'B'].map(d => {
+    const r = R[d], v = r.surv, empty = !r.hunt.per.length;
+    return `<div class="vcard" data-deck="${d}">
+      <div class="vhead"><span class="vname">${esc(S.decks[d].name)}</span><span class="meta">${esc(S.decks[d].shinsik || '신식 없음')}</span></div>
+      ${empty ? '<p class="hint">도술을 넣으면 계산합니다.</p>' : `
+      <div class="vgrid">
+        <div>사냥 ${R.n}마리<b>${fmt(r.hunt.total * 100, 0)}%/초</b></div>
+        <div>보스 1마리<b>${fmt(r.boss.total * 100, 0)}%/초</b></div>
+        <div>체력 증감<b class="${v.net >= 0 ? 'good' : 'bad'}">${v.net >= 0 ? '+' : '−'}${fmt(Math.abs(v.net), 0)}/초</b></div>
+      </div>
+      <div class="vline">${v.net >= 0 ? '무한 사냥 가능' : '약 ' + tt(v.ttd) + ' 버팀'}</div>`}
+    </div>`;
+  }).join('');
+  $('#detail').innerHTML = ['A', 'B'].map(d => {
+    const h = R[d].hunt, b = R[d].boss;
+    if (!h.per.length) return '';
+    const bm = new Map(b.per.map(p => [p.r.id + p.r.L + p.r.b, p]));
+    let rows = h.per.map(p => { const bp = bm.get(p.r.id + p.r.L + p.r.b);
+      return `<tr><td>${esc(p.r.name)}${p.r.ult ? ' (궁)' : ''}</td><td>${p.r.L}강 ${p.r.ult ? '' : p.r.b + '돌'}</td><td>${fmt(p.r.cd, 2)}초</td><td>${fmt(p.cpm, 1)}</td>
+        <td>${p.delay === null ? '—' : fmt(Math.max(0, p.delay), 2) + '초'}</td><td>${fmt(p.dps * 100, 0)}</td><td>${bp ? fmt(bp.dps * 100, 0) : '—'}</td></tr>`; }).join('');
+    if (h.dot) rows += `<tr class="sub"><td>지속 피해 (화상·감전)</td><td></td><td></td><td></td><td></td><td>${fmt(h.dot * 100, 0)}</td><td>${fmt(b.dot * 100, 0)}</td></tr>`;
+    const chips = Object.entries(h.up).sort((x, y) => y[1] - x[1]).map(([k, v]) => {
+      const nm = k.replace('버프:dmgUp', '주는 피해 증가').replace('버프:atkUp', '공격력 증가').replace('버프:vuln', '받는 피해 증가(대상)').replace('버프:defEq', '방깎(대상)').replace('대상:', '대상 ').replace('자신:', '자신 ');
+      return `<span class="chip">${esc(nm)} ${pct(v)}</span>`; }).join('');
+    const w = [];
+    if (h.condMissing.length) w.push('조건 상태가 덱에서 걸리지 않아 발동하지 않은 효과: ' + h.condMissing.join(', '));
+    if (h.notModeled.length) w.push('계산에 넣지 않은 효과 종류: ' + h.notModeled.join(', '));
+    return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3>
+      <div class="scroll"><table class="t"><thead><tr><th>도술</th><th>강화·돌파</th><th>실제 쿨</th><th>분당 시전</th><th>대기 지연</th><th>사냥 %/초</th><th>보스 %/초</th></tr></thead><tbody>${rows}</tbody>
+      <tfoot><tr><td><b>합계</b></td><td></td><td></td><td></td><td></td><td><b>${fmt(h.total * 100, 0)}</b></td><td><b>${fmt(b.total * 100, 0)}</b></td></tr></tfoot></table></div>
+      <p class="hint">치명타 반영 평균 배율 ×${fmt(h.critAvg, 3)} (치명타율 ${pct(critRate(num(S.me.critHit), curMon()), 2)}, 치명타 피해 +${fmt(num(S.me.critDmg) || 0, 2)}%)</p>
+      ${chips ? `<h4>상태·버프 유지율 (사냥)</h4><div class="chips">${chips}</div>` : ''}
+      ${w.map(x => `<p class="hint warn">${esc(x)}</p>`).join('')}`;
+  }).join('') + (R.warn.length ? `<h4>데이터 확인 필요</h4>${R.warn.map(x => `<p class="hint">${esc(x)}</p>`).join('')}` : '') +
+    `<p class="hint">%/초는 공격력 대비 초당 피해입니다. 대기 지연은 쿨이 돌았는데 다른 도술 모션이나 순서 때문에 늦게 나간 평균 시간입니다. 우선순위는 궁극기(오토 사용 시), 그다음 스킬 배열 순서입니다. 지속 피해에는 치명타와 계열 피해 증가를 넣지 않았습니다. 피해 보정끼리는 공통규칙 damageBuckets의 가정대로 묶음 안에서 더하고 묶음끼리 곱합니다. 보스도 선택한 몬스터의 치명타 저항으로 계산합니다.</p>`;
+  $('#surv').innerHTML = ['A', 'B'].map(d => {
+    const v = R[d].surv, h = R[d].hunt; if (!h.per.length) return '';
+    if (v.noHit) return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3><p class="hint warn">이 몬스터는 1회 피격이 아직 측정되지 않아 생존 판정을 할 수 없습니다.</p>`;
+    return `<h3 style="--deck:var(--deck-${d.toLowerCase()})">${esc(S.decks[d].name)}</h3><dl class="dl">
+      <dt>1회 피격 (${esc(v.mon.name || '')})</dt><dd>${fmt(num(v.mon.hitDamage), 0)} → ${fmt(v.D, 0)}${v.shinDr ? ` (신식 −${pct(v.shinDr)})` : ''}${h.dr ? `, 뎀감 버프 평균 −${pct(h.dr, 1)}` : ''}${v.ownDr ? ` (실측값에 이미 든 일반 요귀 피해 감소 ${pct(v.ownDr, 2)}와 더해서 계산)` : ''}</dd>
+      <dt>회피율</dt><dd>${pct(v.eva.v, 2)} (${esc(v.eva.how)})</dd>
+      <dt>근접 유효 마릿수</dt><dd>${fmt(v.nAtt, 2)}${Math.abs(v.ratio - 1) > 0.005 ? ` (화력비 ${fmt(v.ratio, 2)})` : ''}</dd>
+      <dt>군중 제어로 막은 공격</dt><dd>${pct(h.cc, 1)}</dd>
+      <dt>받는 피해</dt><dd>${fmt(v.dtps, 0)}/초</dd>
+      <dt>자연회복</dt><dd>${fmt(v.regen, 0)}/초</dd>
+      <dt>도술 회복·보호막</dt><dd>${fmt(h.hps + h.sps, 0)}/초</dd>
+      <dt>체력 증감</dt><dd>${v.net >= 0 ? '+' : '−'}${fmt(Math.abs(v.net), 0)}/초, ${tt(v.ttd)}</dd>
+    </dl>`;
+  }).join('') + '<p class="hint">받는 피해 = 1회 피격 ÷ 공격 주기 × 근접 마릿수 × (1 − 회피율) × (1 − 군중 제어 비율). 공격 주기는 회피를 포함한 값입니다.</p>';
+}
+function renderMe(){
+  $('#monsel').innerHTML = DB.monsters.map(m => `<option value="${esc(m.id)}" ${S.me.monster === m.id ? 'selected' : ''}>${esc((m.grade ? m.grade + ' ' : '') + (m.area || ''))} · ${esc(m.name)}${num(m.hitDamage) !== null ? ' (' + fmt(num(m.hitDamage), 0) + ')' : ''}</option>`).join('');
+  for (const el of document.querySelectorAll('[data-k]')){ const v = S.me[el.dataset.k.split('.')[1]]; if (el.tagName === 'SELECT' && el.id === 'monsel') continue; el.value = v ?? ''; }
+}
+function renderAll(src){
+  $('#dbinfo').textContent = `DB: ${src}${DB.syncedAt ? ' (' + DB.syncedAt + ')' : ''}, 도술 ${Object.keys(DB.skills).length}개`;
+  renderMe(); renderDecks(); renderResults();
+}
+
+/* ===== 입력 ===== */
+let calcT = 0;
+const recalc = () => { save(); clearTimeout(calcT); calcT = setTimeout(renderResults, 150); };
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.dataset.k){ const key = el.dataset.k.split('.')[1]; S.me[key] = el.tagName === 'SELECT' ? el.value : num(el.value); recalc(); return; }
+  if (!el.dataset.d) return;
+  const dk = S.decks[el.dataset.d], f = el.dataset.f;
+  if (f === 'name' || f === 'shinsik'){ dk[f] = el.value; }
+  else if (f === 'ultAuto'){ dk.ultAuto = el.checked; }
+  else { const tgt = el.dataset.u ? dk.ult : dk.slots[+el.dataset.i]; tgt[f] = f === 'id' ? el.value : num(el.value); }
+  recalc();
+});
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]'); if (!b) return;
+  const a = b.dataset.act;
+  if (a === 'reloadDb'){ loadDb(true); return; }
+  const dk = S.decks[b.dataset.d];
+  if (a === 'up' || a === 'down'){
+    const i = +b.dataset.i, j = a === 'up' ? i - 1 : i + 1;
+    [dk.slots[i], dk.slots[j]] = [dk.slots[j], dk.slots[i]];
+    save(); renderDecks(); renderResults();
+    const nb = document.querySelector(`[data-act="${a}"][data-d="${b.dataset.d}"][data-i="${j}"]`); if (nb && !nb.disabled) nb.focus();
+  } else if (a === 'copy'){
+    const to = b.dataset.d === 'A' ? 'B' : 'A';
+    const name = S.decks[to].name; S.decks[to] = JSON.parse(JSON.stringify(dk)); S.decks[to].name = name;
+    save(); renderDecks(); renderResults(); toast(`${dk.name}을(를) ${name}에 복사했습니다.`);
+  }
+});
+
+if (window.self !== window.top) document.documentElement.classList.add('embedded');
+loadDb(false);
+})();
+</script>
+</body>
+</html>
